@@ -10,11 +10,72 @@ import {
   type CachedWorldMove,
 } from "@/lib/cache";
 
+import {
+  worldMoveLimiter,
+  lichessLimiter,
+  globalLichessLimiter,
+} from "@/lib/ratelimit";
+
+function getClientIP(request: Request): string {
+  if (process.env.VERCEL === "1") {
+    return (
+      request.headers
+        .get("x-vercel-forwarded-for")
+        ?.split(",")[0]
+        .trim() || "unknown"
+    );
+  }
+
+  return "local";
+}
+
+function rateLimitResponse(reset: number, message: string) {
+  const retryAfter = Math.max(
+    1,
+    Math.ceil((reset - Date.now()) / 1000)
+  );
+
+  return NextResponse.json(
+    {
+      error: message,
+      retryAfter,
+    },
+    {
+      status: 429,
+      headers: {
+        "Retry-After": String(retryAfter),
+      },
+    }
+  );
+}
+
 export async function GET(request: Request) {
+  const ip = getClientIP(request);
+
+  // Layer 1: Limit all requests per IP.
+  try {
+    const limit = await worldMoveLimiter.limit(ip);
+
+    if (!limit.success) {
+      console.log("[RATE LIMIT] World Move API");
+
+      return rateLimitResponse(
+        limit.reset,
+        "Too many requests. Please wait."
+      );
+    }
+  } catch (error) {
+    console.error("[RATE LIMIT ERROR]", error);
+
+    return NextResponse.json(
+      { error: "Service temporarily unavailable." },
+      { status: 503 }
+    );
+  }
+
   const { searchParams } = new URL(request.url);
   const play = searchParams.get("play") ?? "";
 
-  // Limit excessively large requests.
   if (play.length > 6000) {
     return NextResponse.json(
       { error: "Move history is too long." },
@@ -22,7 +83,6 @@ export async function GET(request: Request) {
     );
   }
 
-  // Validate move history and generate cache key.
   let cacheKey: string;
 
   try {
@@ -34,7 +94,7 @@ export async function GET(request: Request) {
     );
   }
 
-  // Check Redis before contacting Lichess.
+  // Return cached moves without contacting Lichess.
   try {
     const cached = await getCachedMove(cacheKey);
 
@@ -53,7 +113,38 @@ export async function GET(request: Request) {
     console.error("[CACHE READ ERROR]", error);
   }
 
-  // Retrieve Lichess API token.
+  // Layers 2 and 3: Protect the Lichess API.
+  try {
+    const individualLimit = await lichessLimiter.limit(ip);
+
+    if (!individualLimit.success) {
+      console.log("[RATE LIMIT] Individual Lichess");
+
+      return rateLimitResponse(
+        individualLimit.reset,
+        "Too many uncached requests. Please wait."
+      );
+    }
+
+    const globalLimit = await globalLichessLimiter.limit("global");
+
+    if (!globalLimit.success) {
+      console.log("[RATE LIMIT] Global Lichess");
+
+      return rateLimitResponse(
+        globalLimit.reset,
+        "The World is busy. Please try again shortly."
+      );
+    }
+  } catch (error) {
+    console.error("[RATE LIMIT ERROR]", error);
+
+    return NextResponse.json(
+      { error: "Service temporarily unavailable." },
+      { status: 503 }
+    );
+  }
+
   const token = process.env.LICHESS_API_TOKEN;
 
   if (!token) {
@@ -94,10 +185,7 @@ export async function GET(request: Request) {
     });
 
     if (!response.ok) {
-      console.error(
-        "[LICHESS API ERROR]",
-        response.status
-      );
+      console.error("[LICHESS API ERROR]", response.status);
 
       return NextResponse.json(
         { error: "Failed to retrieve historical moves." },
@@ -112,7 +200,6 @@ export async function GET(request: Request) {
     }
 
     const moves: LichessMove[] = data.moves;
-
     const bestMove = getMostCommonMove(moves);
 
     let result: CachedWorldMove;
@@ -131,10 +218,8 @@ export async function GET(request: Request) {
       };
     }
 
-    // Cache successful responses, including empty positions.
     try {
       await cacheMove(cacheKey, result);
-
       console.log("[CACHE WRITE]", cacheKey);
     } catch (error) {
       console.error("[CACHE WRITE ERROR]", error);
