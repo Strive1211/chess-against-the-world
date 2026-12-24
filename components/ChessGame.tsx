@@ -2,10 +2,28 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Chess } from "chess.js";
+import { Chess, type Square } from "chess.js";
 import { Chessboard } from "react-chessboard";
 import { getMoveHistory, normalizeMove } from "@/lib/chess";
 import { getEngineMove } from "@/lib/engine";
+
+type PromotionPiece = "q" | "r" | "b" | "n";
+
+type PendingPromotion = {
+  from: Square;
+  to: Square;
+};
+
+const promotionOptions: {
+  piece: PromotionPiece;
+  symbol: string;
+  label: string;
+}[] = [
+  { piece: "q", symbol: "♕", label: "Queen" },
+  { piece: "r", symbol: "♖", label: "Rook" },
+  { piece: "b", symbol: "♗", label: "Bishop" },
+  { piece: "n", symbol: "♘", label: "Knight" },
+];
 
 export default function ChessGame() {
   const game = useRef(new Chess());
@@ -13,6 +31,12 @@ export default function ChessGame() {
   const [position, setPosition] = useState(game.current.fen());
   const [isThinking, setIsThinking] = useState(false);
   const [error, setError] = useState("");
+
+  const [takeoverRating, setTakeoverRating] =
+    useState<number | null>(null);
+
+  const [pendingPromotion, setPendingPromotion] =
+    useState<PendingPromotion | null>(null);
 
   const requestInProgress = useRef(false);
 
@@ -68,6 +92,8 @@ export default function ChessGame() {
 
           engineMode.current = true;
 
+          setTakeoverRating(engineRating.current);
+
           console.log(
             "Engine takeover. Target rating:",
             engineRating.current
@@ -97,12 +123,12 @@ export default function ChessGame() {
       move = normalizeMove(game.current, move);
 
       game.current.move({
-      from: move.slice(0, 2),
-      to: move.slice(2, 4),
-      ...(move.length === 5
-      ? { promotion: move[4] }
-      : {}),
-});
+        from: move.slice(0, 2),
+        to: move.slice(2, 4),
+        ...(move.length === 5
+          ? { promotion: move[4] }
+          : {}),
+      });
 
       if (historicalRating !== null) {
         historicalRatingSum.current += historicalRating;
@@ -119,16 +145,14 @@ export default function ChessGame() {
     }
   }
 
-  function onPieceDrop({
-    sourceSquare,
-    targetSquare,
-  }: {
-    sourceSquare: string;
-    targetSquare: string | null;
-  }): boolean {
+  function makePlayerMove(
+    from: Square,
+    to: Square,
+    promotion?: PromotionPiece
+  ): boolean {
     if (
-      !targetSquare ||
       requestInProgress.current ||
+      takeoverRating !== null ||
       game.current.turn() !== "w" ||
       game.current.isGameOver()
     ) {
@@ -137,12 +161,13 @@ export default function ChessGame() {
 
     try {
       game.current.move({
-        from: sourceSquare,
-        to: targetSquare,
-        promotion: "q",
+        from,
+        to,
+        ...(promotion ? { promotion } : {}),
       });
 
       setPosition(game.current.fen());
+      setPendingPromotion(null);
 
       if (!game.current.isGameOver()) {
         void makeWorldMove();
@@ -152,6 +177,64 @@ export default function ChessGame() {
     } catch {
       return false;
     }
+  }
+
+  function onPieceDrop({
+    sourceSquare,
+    targetSquare,
+  }: {
+    sourceSquare: string;
+    targetSquare: string | null;
+  }): boolean {
+    if (
+      !targetSquare ||
+      pendingPromotion ||
+      takeoverRating !== null ||
+      requestInProgress.current ||
+      game.current.turn() !== "w" ||
+      game.current.isGameOver()
+    ) {
+      return false;
+    }
+
+    const from = sourceSquare as Square;
+    const to = targetSquare as Square;
+
+    const legalMoves = game.current.moves({
+      square: from,
+      verbose: true,
+    });
+
+    const matchingMoves = legalMoves.filter(
+      (move) => move.to === to
+    );
+
+    if (matchingMoves.length === 0) {
+      return false;
+    }
+
+    const requiresPromotion = matchingMoves.some(
+      (move) => Boolean(move.promotion)
+    );
+
+    if (requiresPromotion) {
+      setPendingPromotion({ from, to });
+      return false;
+    }
+
+    return makePlayerMove(from, to);
+  }
+
+  function handlePromotion(piece: PromotionPiece) {
+    if (!pendingPromotion) {
+      return;
+    }
+
+    makePlayerMove(
+      pendingPromotion.from,
+      pendingPromotion.to,
+      piece
+    );
   }
 
   function getGameStatus(): string {
@@ -175,6 +258,10 @@ export default function ChessGame() {
 
     if (game.current.isDraw()) {
       return "Game drawn";
+    }
+
+    if (pendingPromotion) {
+      return "Choose your promotion piece";
     }
 
     if (isThinking) {
@@ -201,6 +288,8 @@ export default function ChessGame() {
 
     setPosition(game.current.fen());
     setIsThinking(false);
+    setPendingPromotion(null);
+    setTakeoverRating(null);
     setError("");
   }
 
@@ -210,16 +299,118 @@ export default function ChessGame() {
         {getGameStatus()}
       </p>
 
-      <Chessboard
-        options={{
-          position,
-          allowDragging:
-            !isThinking &&
-            game.current.turn() === "w" &&
-            !game.current.isGameOver(),
-          onPieceDrop,
-        }}
-      />
+      <div className="relative">
+        <Chessboard
+          options={{
+            position,
+            allowDragging:
+              !isThinking &&
+              !pendingPromotion &&
+              takeoverRating === null &&
+              game.current.turn() === "w" &&
+              !game.current.isGameOver(),
+            onPieceDrop,
+          }}
+        />
+
+        {/* Engine takeover popup */}
+
+        {takeoverRating !== null && (
+          <div
+            className="absolute inset-0 z-20 flex
+                       items-center justify-center
+                       bg-black/70 backdrop-blur-sm"
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="World announcement"
+              className="w-[90%] rounded-xl border
+                         border-neutral-700 bg-neutral-900
+                         p-6 text-center text-white shadow-xl"
+            >
+              <div className="mb-4 text-5xl">
+                {takeoverRating < 1800 ? "💀" : "🔥"}
+              </div>
+
+              <h2 className="mb-3 text-xl font-bold">
+                {takeoverRating < 1800
+                  ? "The World is speechless."
+                  : "The World is impressed."}
+              </h2>
+
+              <p className="leading-relaxed text-gray-300">
+                {takeoverRating < 1800
+                  ? "The World has never seen a position this bad. Switching to a weak engine."
+                  : "You're too strong for the World. Engaging assistance. Good luck!"}
+              </p>
+
+              <button
+                onClick={() => setTakeoverRating(null)}
+                className="mt-6 w-full rounded-lg
+                           bg-neutral-700 px-4 py-3
+                           font-medium hover:bg-neutral-600"
+              >
+                Continue playing
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Pawn promotion popup */}
+
+        {pendingPromotion && (
+          <div
+            className="absolute inset-0 z-10 flex
+                       items-center justify-center
+                       bg-black/60"
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="Pawn promotion"
+              className="w-[90%] rounded-xl bg-neutral-900
+                         p-4 text-center text-white shadow-xl"
+            >
+              <h2 className="mb-4 text-lg font-semibold">
+                Promote your pawn
+              </h2>
+
+              <div className="grid grid-cols-4 gap-2">
+                {promotionOptions.map((option) => (
+                  <button
+                    key={option.piece}
+                    onClick={() =>
+                      handlePromotion(option.piece)
+                    }
+                    className="flex flex-col items-center
+                               rounded-lg bg-neutral-800
+                               p-2 hover:bg-neutral-700"
+                  >
+                    <span className="text-4xl">
+                      {option.symbol}
+                    </span>
+
+                    <span className="mt-2 text-xs">
+                      {option.label}
+                    </span>
+                  </button>
+                ))}
+              </div>
+
+              <button
+                onClick={() => setPendingPromotion(null)}
+                className="mt-4 text-sm text-gray-400
+                           hover:text-white"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* New Game button */}
 
       <button
         onClick={restartGame}
@@ -232,12 +423,14 @@ export default function ChessGame() {
         New Game
       </button>
 
+      {/* Error handling */}
+
       {error && (
         <div className="text-center text-red-500">
           <p>{error}</p>
 
           <button
-            disabled={isThinking}
+            disabled={isThinking || takeoverRating !== null}
             onClick={() => void makeWorldMove()}
             className="mt-2 rounded border px-4 py-2"
           >
