@@ -4,7 +4,7 @@
 import { useRef, useState } from "react";
 import { Chess } from "chess.js";
 import { Chessboard } from "react-chessboard";
-import { getMoveHistory } from "@/lib/chess";
+import { getMoveHistory, normalizeMove } from "@/lib/chess";
 import { getEngineMove } from "@/lib/engine";
 
 export default function ChessGame() {
@@ -94,11 +94,15 @@ export default function ChessGame() {
         }
       }
 
+      move = normalizeMove(game.current, move);
+
       game.current.move({
-        from: move.slice(0, 2),
-        to: move.slice(2, 4),
-        promotion: move[4] || "q",
-      });
+      from: move.slice(0, 2),
+      to: move.slice(2, 4),
+      ...(move.length === 5
+      ? { promotion: move[4] }
+      : {}),
+});
 
       if (historicalRating !== null) {
         historicalRatingSum.current += historicalRating;
@@ -150,16 +154,60 @@ export default function ChessGame() {
     }
   }
 
+  function getGameStatus(): string {
+    if (game.current.isCheckmate()) {
+      return game.current.turn() === "b"
+        ? "You defeated the World!"
+        : "The World defeated you!";
+    }
+
+    if (game.current.isStalemate()) {
+      return "Draw by stalemate";
+    }
+
+    if (game.current.isThreefoldRepetition()) {
+      return "Draw by threefold repetition";
+    }
+
+    if (game.current.isInsufficientMaterial()) {
+      return "Draw by insufficient material";
+    }
+
+    if (game.current.isDraw()) {
+      return "Game drawn";
+    }
+
+    if (isThinking) {
+      return "The World is thinking...";
+    }
+
+    return game.current.turn() === "w"
+      ? "Your turn"
+      : "World's turn";
+  }
+
+  function restartGame() {
+    if (requestInProgress.current) {
+      return;
+    }
+
+    game.current.reset();
+
+    historicalRatingSum.current = 0;
+    historicalMoveCount.current = 0;
+
+    engineMode.current = false;
+    engineRating.current = 1500;
+
+    setPosition(game.current.fen());
+    setIsThinking(false);
+    setError("");
+  }
+
   return (
     <div className="w-full max-w-[500px] space-y-4">
-      <p className="text-center">
-        {game.current.isGameOver()
-          ? "Game over"
-          : isThinking
-            ? "The World is thinking..."
-            : game.current.turn() === "w"
-              ? "Your turn"
-              : "World's turn"}
+      <p className="text-center font-medium">
+        {getGameStatus()}
       </p>
 
       <Chessboard
@@ -172,6 +220,17 @@ export default function ChessGame() {
           onPieceDrop,
         }}
       />
+
+      <button
+        onClick={restartGame}
+        disabled={isThinking}
+        className="w-full rounded-lg bg-neutral-800
+                   px-4 py-3 font-medium text-white
+                   hover:bg-neutral-700
+                   disabled:opacity-50"
+      >
+        New Game
+      </button>
 
       {error && (
         <div className="text-center text-red-500">
