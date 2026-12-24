@@ -1,85 +1,155 @@
+
 import { NextResponse } from "next/server";
 import { getMostCommonMove, getMoveFrequency } from "@/lib/world";
+import type { LichessMove } from "@/lib/world";
+
+import {
+  getPositionCacheKey,
+  getCachedMove,
+  cacheMove,
+  type CachedWorldMove,
+} from "@/lib/cache";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const play = searchParams.get("play") ?? "";
+
+  // Limit excessively large requests.
+  if (play.length > 6000) {
+    return NextResponse.json(
+      { error: "Move history is too long." },
+      { status: 400 }
+    );
+  }
+
+  // Validate move history and generate cache key.
+  let cacheKey: string;
+
+  try {
+    cacheKey = getPositionCacheKey(play);
+  } catch {
+    return NextResponse.json(
+      { error: "Invalid move history." },
+      { status: 400 }
+    );
+  }
+
+  // Check Redis before contacting Lichess.
+  try {
+    const cached = await getCachedMove(cacheKey);
+
+    if (cached !== null) {
+      console.log("[CACHE HIT]", cacheKey);
+
+      return NextResponse.json(cached, {
+        headers: {
+          "X-Cache": "HIT",
+        },
+      });
+    }
+
+    console.log("[CACHE MISS]", cacheKey);
+  } catch (error) {
+    console.error("[CACHE READ ERROR]", error);
+  }
+
+  // Retrieve Lichess API token.
   const token = process.env.LICHESS_API_TOKEN;
 
   if (!token) {
     return NextResponse.json(
-      { error: "Lichess API token is missing" },
+      { error: "Lichess API token is not configured." },
       { status: 500 }
     );
   }
 
   try {
     const lichessUrl = new URL(
-  "https://explorer.lichess.org/lichess"
-);
+      "https://explorer.lichess.org/lichess"
+    );
 
-lichessUrl.searchParams.set("variant", "standard");
+    lichessUrl.searchParams.set("variant", "standard");
 
-const url = new URL("https://explorer.lichess.org/lichess");
+    lichessUrl.searchParams.set(
+      "speeds",
+      "ultraBullet,bullet,blitz,rapid,classical,correspondence"
+    );
 
-url.searchParams.set("variant", "standard");
+    lichessUrl.searchParams.set(
+      "ratings",
+      "0,1000,1200,1400,1600,1800,2000,2200,2500"
+    );
 
-url.searchParams.set(
-  "speeds",
-  "ultraBullet,bullet,blitz,rapid,classical,correspondence"
-);
+    if (play) {
+      lichessUrl.searchParams.set("play", play);
+    }
 
-url.searchParams.set(
-  "ratings",
-  "0,1000,1200,1400,1600,1800,2000,2200,2500"
-);
-
-if (play) {
-  url.searchParams.set("play", play);
-}
-
-if (play) {
-  lichessUrl.searchParams.set("play", play);
-}
-
-const response = await fetch(lichessUrl.toString(), {
-  headers: {
-    Authorization: `Bearer ${token}`,
-    Accept: "application/json",
-  },
-  cache: "no-store",
-});
+    const response = await fetch(lichessUrl.toString(), {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: "application/json",
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(10000),
+    });
 
     if (!response.ok) {
+      console.error(
+        "[LICHESS API ERROR]",
+        response.status
+      );
+
       return NextResponse.json(
-        {
-          error: "Lichess API request failed",
-          lichessStatus: response.status,
-        },
+        { error: "Failed to retrieve historical moves." },
         { status: 502 }
       );
     }
 
-const data = await response.json();
+    const data = await response.json();
 
-const bestMove = getMostCommonMove(data.moves);
+    if (!Array.isArray(data.moves)) {
+      throw new Error("Invalid Lichess response.");
+    }
 
-if (!bestMove) {
-  return NextResponse.json({
-    move: null,
-    message: "No historical moves found",
-  });
-}
+    const moves: LichessMove[] = data.moves;
 
-return NextResponse.json({
-  move: bestMove.uci,
-  notation: bestMove.san,
-  gamesPlayed: getMoveFrequency(bestMove),
-  averageRating: bestMove.averageRating,
-});
-  } catch {
+    const bestMove = getMostCommonMove(moves);
+
+    let result: CachedWorldMove;
+
+    if (!bestMove) {
+      result = {
+        move: null,
+        message: "No historical moves found",
+      };
+    } else {
+      result = {
+        move: bestMove.uci,
+        notation: bestMove.san,
+        gamesPlayed: getMoveFrequency(bestMove),
+        averageRating: bestMove.averageRating,
+      };
+    }
+
+    // Cache successful responses, including empty positions.
+    try {
+      await cacheMove(cacheKey, result);
+
+      console.log("[CACHE WRITE]", cacheKey);
+    } catch (error) {
+      console.error("[CACHE WRITE ERROR]", error);
+    }
+
+    return NextResponse.json(result, {
+      headers: {
+        "X-Cache": "MISS",
+      },
+    });
+  } catch (error) {
+    console.error("[WORLD MOVE ERROR]", error);
+
     return NextResponse.json(
-      { error: "Unable to retrieve Lichess data" },
+      { error: "Unable to retrieve World move." },
       { status: 502 }
     );
   }
