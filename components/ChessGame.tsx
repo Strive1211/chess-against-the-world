@@ -6,6 +6,8 @@ import { Chess, type Square } from "chess.js";
 import { Chessboard } from "react-chessboard";
 import { getMoveHistory, normalizeMove } from "@/lib/chess";
 import { getEngineMove } from "@/lib/engine";
+import MoveHistory from "@/components/MoveHistory";
+import CapturedPieces from "@/components/CapturedPieces";
 
 type PromotionPiece = "q" | "r" | "b" | "n";
 
@@ -32,6 +34,13 @@ export default function ChessGame() {
   const [isThinking, setIsThinking] = useState(false);
   const [error, setError] = useState("");
 
+  const [isSurrendered, setIsSurrendered] = useState(false);
+
+  const [
+    showSurrenderConfirmation,
+    setShowSurrenderConfirmation,
+  ] = useState(false);
+
   const [takeoverRating, setTakeoverRating] =
     useState<number | null>(null);
 
@@ -46,9 +55,20 @@ export default function ChessGame() {
   const engineMode = useRef(false);
   const engineRating = useRef(1500);
 
+  const history = game.current.history({ verbose: true });
+
+  const isGameFinished =
+    isSurrendered || game.current.isGameOver();
+
+  const isPopupOpen =
+    pendingPromotion !== null ||
+    takeoverRating !== null ||
+    showSurrenderConfirmation;
+
   async function makeWorldMove() {
     if (
       requestInProgress.current ||
+      isSurrendered ||
       game.current.turn() !== "b" ||
       game.current.isGameOver()
     ) {
@@ -69,10 +89,10 @@ export default function ChessGame() {
           engineRating.current
         );
       } else {
-        const history = getMoveHistory(game.current);
+        const moveHistory = getMoveHistory(game.current);
 
         const response = await fetch(
-          `/api/world-move?play=${encodeURIComponent(history)}`
+          `/api/world-move?play=${encodeURIComponent(moveHistory)}`
         );
 
         if (!response.ok) {
@@ -152,6 +172,8 @@ export default function ChessGame() {
   ): boolean {
     if (
       requestInProgress.current ||
+      isSurrendered ||
+      showSurrenderConfirmation ||
       takeoverRating !== null ||
       game.current.turn() !== "w" ||
       game.current.isGameOver()
@@ -188,8 +210,8 @@ export default function ChessGame() {
   }): boolean {
     if (
       !targetSquare ||
-      pendingPromotion ||
-      takeoverRating !== null ||
+      isPopupOpen ||
+      isSurrendered ||
       requestInProgress.current ||
       game.current.turn() !== "w" ||
       game.current.isGameOver()
@@ -237,7 +259,28 @@ export default function ChessGame() {
     );
   }
 
+  function surrenderGame() {
+    if (
+      requestInProgress.current ||
+      isSurrendered ||
+      game.current.isGameOver() ||
+      game.current.history().length === 0
+    ) {
+      return;
+    }
+
+    setIsSurrendered(true);
+    setShowSurrenderConfirmation(false);
+    setPendingPromotion(null);
+    setTakeoverRating(null);
+    setError("");
+  }
+
   function getGameStatus(): string {
+    if (isSurrendered) {
+      return "You surrendered to the World!";
+    }
+
     if (game.current.isCheckmate()) {
       return game.current.turn() === "b"
         ? "You defeated the World!"
@@ -290,154 +333,294 @@ export default function ChessGame() {
     setIsThinking(false);
     setPendingPromotion(null);
     setTakeoverRating(null);
+    setIsSurrendered(false);
+    setShowSurrenderConfirmation(false);
     setError("");
   }
 
   return (
-    <div className="w-full max-w-[500px] space-y-4">
-      <p className="text-center font-medium">
-        {getGameStatus()}
-      </p>
+    <div className="mx-auto w-full max-w-[850px]">
+      <div className="grid grid-cols-1 items-start
+                      gap-6 md:grid-cols-[minmax(0,500px)_minmax(0,1fr)]">
 
-      <div className="relative">
-        <Chessboard
-          options={{
-            position,
-            allowDragging:
-              !isThinking &&
-              !pendingPromotion &&
-              takeoverRating === null &&
-              game.current.turn() === "w" &&
-              !game.current.isGameOver(),
-            onPieceDrop,
-          }}
-        />
+        {/* Main gameplay area */}
 
-        {/* Engine takeover popup */}
+        <div className="w-full min-w-0 space-y-3">
 
-        {takeoverRating !== null && (
-          <div
-            className="absolute inset-0 z-20 flex
-                       items-center justify-center
-                       bg-black/70 backdrop-blur-sm"
+          {/* World player information */}
+
+          <div className="space-y-2">
+            <p className="font-semibold">
+              The World
+            </p>
+
+            <CapturedPieces
+              history={history}
+              color="b"
+            />
+          </div>
+
+          {/* Game status */}
+
+          <p
+            aria-live="polite"
+            className="text-center font-medium"
           >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="World announcement"
-              className="w-[90%] rounded-xl border
-                         border-neutral-700 bg-neutral-900
-                         p-6 text-center text-white shadow-xl"
-            >
-              <div className="mb-4 text-5xl">
-                {takeoverRating < 1800 ? "💀" : "🔥"}
+            {getGameStatus()}
+          </p>
+
+          {/* Chessboard and overlays */}
+
+          <div className="relative">
+            <Chessboard
+              options={{
+                position,
+                allowDragging:
+                  !isThinking &&
+                  !isPopupOpen &&
+                  !isGameFinished &&
+                  game.current.turn() === "w",
+                onPieceDrop,
+              }}
+            />
+
+            {/* Engine takeover popup */}
+
+            {takeoverRating !== null && (
+              <div
+                className="absolute inset-0 z-20 flex
+                           items-center justify-center
+                           bg-black/70 backdrop-blur-sm"
+              >
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="World announcement"
+                  className="w-[90%] rounded-xl border
+                             border-neutral-700 bg-neutral-900
+                             p-6 text-center text-white shadow-xl"
+                >
+                  <div className="mb-4 text-5xl">
+                    {takeoverRating < 1800 ? "💀" : "🔥"}
+                  </div>
+
+                  <h2 className="mb-3 text-xl font-bold">
+                    {takeoverRating < 1800
+                      ? "The World is speechless."
+                      : "The World is impressed."}
+                  </h2>
+
+                  <p className="leading-relaxed text-gray-300">
+                    {takeoverRating < 1800
+                      ? "The World has never seen a position this bad. Switching to a weak engine."
+                      : "You're too strong for the World. Engaging assistance. Good luck!"}
+                  </p>
+
+                  <button
+                    onClick={() => setTakeoverRating(null)}
+                    className="mt-6 w-full rounded-lg
+                               bg-neutral-700 px-4 py-3
+                               font-medium hover:bg-neutral-600"
+                  >
+                    Continue playing
+                  </button>
+                </div>
               </div>
+            )}
 
-              <h2 className="mb-3 text-xl font-bold">
-                {takeoverRating < 1800
-                  ? "The World is speechless."
-                  : "The World is impressed."}
-              </h2>
+            {/* Pawn promotion popup */}
 
-              <p className="leading-relaxed text-gray-300">
-                {takeoverRating < 1800
-                  ? "The World has never seen a position this bad. Switching to a weak engine."
-                  : "You're too strong for the World. Engaging assistance. Good luck!"}
+            {pendingPromotion && (
+              <div
+                className="absolute inset-0 z-10 flex
+                           items-center justify-center
+                           bg-black/60"
+              >
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Pawn promotion"
+                  className="w-[90%] rounded-xl bg-neutral-900
+                             p-4 text-center text-white shadow-xl"
+                >
+                  <h2 className="mb-4 text-lg font-semibold">
+                    Promote your pawn
+                  </h2>
+
+                  <div className="grid grid-cols-4 gap-2">
+                    {promotionOptions.map((option) => (
+                      <button
+                        key={option.piece}
+                        onClick={() =>
+                          handlePromotion(option.piece)
+                        }
+                        className="flex flex-col items-center
+                                   rounded-lg bg-neutral-800
+                                   p-2 hover:bg-neutral-700"
+                      >
+                        <span className="text-4xl">
+                          {option.symbol}
+                        </span>
+
+                        <span className="mt-2 text-xs">
+                          {option.label}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <button
+                    onClick={() => setPendingPromotion(null)}
+                    className="mt-4 text-sm text-gray-400
+                               hover:text-white"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Surrender confirmation popup */}
+
+            {showSurrenderConfirmation && (
+              <div
+                className="absolute inset-0 z-30 flex
+                           items-center justify-center
+                           bg-black/70 backdrop-blur-sm"
+              >
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Confirm surrender"
+                  className="w-[90%] rounded-xl border
+                             border-neutral-700 bg-neutral-900
+                             p-6 text-center text-white shadow-xl"
+                >
+                  <div className="mb-4 text-5xl">
+                    🏳️
+                  </div>
+
+                  <h2 className="mb-3 text-xl font-bold">
+                    Surrender to the World?
+                  </h2>
+
+                  <p className="text-gray-300">
+                    The World will claim victory.
+                    Are you sure you want to surrender?
+                  </p>
+
+                  <div className="mt-6 space-y-3">
+                    <button
+                      onClick={surrenderGame}
+                      className="w-full rounded-lg
+                                 bg-red-700 px-4 py-3
+                                 font-medium hover:bg-red-600"
+                    >
+                      Confirm surrender
+                    </button>
+
+                    <button
+                      onClick={() =>
+                        setShowSurrenderConfirmation(false)
+                      }
+                      className="w-full rounded-lg
+                                 bg-neutral-700 px-4 py-3
+                                 font-medium hover:bg-neutral-600"
+                    >
+                      Keep fighting
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Human player information */}
+
+          <div className="space-y-2">
+            <p className="font-semibold">
+              You
+            </p>
+
+            <CapturedPieces
+              history={history}
+              color="w"
+            />
+          </div>
+
+          {/* Surrender result */}
+
+          {isSurrendered && (
+            <div
+              className="rounded-lg border border-neutral-700
+                         bg-neutral-900 p-4 text-center text-white"
+            >
+              <div className="mb-2 text-3xl">🌍</div>
+
+              <p className="font-semibold">
+                The World claims another victory.
               </p>
 
-              <button
-                onClick={() => setTakeoverRating(null)}
-                className="mt-6 w-full rounded-lg
-                           bg-neutral-700 px-4 py-3
-                           font-medium hover:bg-neutral-600"
-              >
-                Continue playing
-              </button>
+              <p className="mt-1 text-sm text-neutral-400">
+                Better luck next time!
+              </p>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* Pawn promotion popup */}
+          {/* Error handling */}
 
-        {pendingPromotion && (
-          <div
-            className="absolute inset-0 z-10 flex
-                       items-center justify-center
-                       bg-black/60"
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="Pawn promotion"
-              className="w-[90%] rounded-xl bg-neutral-900
-                         p-4 text-center text-white shadow-xl"
-            >
-              <h2 className="mb-4 text-lg font-semibold">
-                Promote your pawn
-              </h2>
-
-              <div className="grid grid-cols-4 gap-2">
-                {promotionOptions.map((option) => (
-                  <button
-                    key={option.piece}
-                    onClick={() =>
-                      handlePromotion(option.piece)
-                    }
-                    className="flex flex-col items-center
-                               rounded-lg bg-neutral-800
-                               p-2 hover:bg-neutral-700"
-                  >
-                    <span className="text-4xl">
-                      {option.symbol}
-                    </span>
-
-                    <span className="mt-2 text-xs">
-                      {option.label}
-                    </span>
-                  </button>
-                ))}
-              </div>
+          {error && !isGameFinished && (
+            <div className="text-center text-red-500">
+              <p>{error}</p>
 
               <button
-                onClick={() => setPendingPromotion(null)}
-                className="mt-4 text-sm text-gray-400
-                           hover:text-white"
+                disabled={isThinking || isPopupOpen}
+                onClick={() => void makeWorldMove()}
+                className="mt-2 rounded border px-4 py-2"
               >
-                Cancel
+                Retry
               </button>
             </div>
-          </div>
-        )}
-      </div>
+          )}
+        </div>
 
-      {/* New Game button */}
+        {/* Sidebar */}
 
-      <button
-        onClick={restartGame}
-        disabled={isThinking}
-        className="w-full rounded-lg bg-neutral-800
-                   px-4 py-3 font-medium text-white
-                   hover:bg-neutral-700
-                   disabled:opacity-50"
-      >
-        New Game
-      </button>
-
-      {/* Error handling */}
-
-      {error && (
-        <div className="text-center text-red-500">
-          <p>{error}</p>
+        <div className="w-full min-w-0 space-y-4">
+          <MoveHistory history={history} />
 
           <button
-            disabled={isThinking || takeoverRating !== null}
-            onClick={() => void makeWorldMove()}
-            className="mt-2 rounded border px-4 py-2"
+            onClick={restartGame}
+            disabled={isThinking || isPopupOpen}
+            className="w-full rounded-lg bg-neutral-800
+                       px-4 py-3 font-medium text-white
+                       hover:bg-neutral-700
+                       disabled:opacity-50"
           >
-            Retry
+            New Game
+          </button>
+
+          <button
+            onClick={() =>
+              setShowSurrenderConfirmation(true)
+            }
+            disabled={
+              isThinking ||
+              isGameFinished ||
+              isPopupOpen ||
+              history.length === 0
+            }
+            className="w-full rounded-lg border
+                       border-red-700 px-4 py-3
+                       font-medium text-red-500
+                       hover:bg-red-950 hover:text-red-400
+                       disabled:cursor-not-allowed
+                       disabled:opacity-40"
+          >
+             Surrender
           </button>
         </div>
-      )}
+      </div>
     </div>
   );
 }
