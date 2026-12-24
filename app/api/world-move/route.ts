@@ -20,6 +20,24 @@ export async function GET(request: Request) {
 
 lichessUrl.searchParams.set("variant", "standard");
 
+const url = new URL("https://explorer.lichess.org/lichess");
+
+url.searchParams.set("variant", "standard");
+
+url.searchParams.set(
+  "speeds",
+  "ultraBullet,bullet,blitz,rapid,classical,correspondence"
+);
+
+url.searchParams.set(
+  "ratings",
+  "0,1000,1200,1400,1600,1800,2000,2200,2500"
+);
+
+if (play) {
+  url.searchParams.set("play", play);
+}
+
 if (play) {
   lichessUrl.searchParams.set("play", play);
 }
