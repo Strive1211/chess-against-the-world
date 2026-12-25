@@ -1,4 +1,4 @@
-
+import { auth } from "@/auth";
 import { NextResponse } from "next/server";
 import { getMostCommonMove, getMoveFrequency } from "@/lib/world";
 import type { LichessMove } from "@/lib/world";
@@ -50,8 +50,25 @@ function rateLimitResponse(reset: number, message: string) {
 }
 
 export async function GET(request: Request) {
-  const ip = getClientIP(request);
+  try {
+    const session = await auth();
 
+    if (!session?.user?.id) {
+      return NextResponse.json(
+        { error: "Authentication required." },
+        { status: 401 }
+      );
+    }
+  } catch {
+    console.error("[AUTH] Session verification failed.");
+
+    return NextResponse.json(
+      { error: "Authentication temporarily unavailable." },
+      { status: 503 }
+    );
+  }
+
+  const ip = getClientIP(request);
   // Layer 1: Limit all requests per IP.
   try {
     const limit = await worldMoveLimiter.limit(ip);

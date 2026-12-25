@@ -1,8 +1,7 @@
-
 import { Ratelimit } from "@upstash/ratelimit";
 import { redis } from "@/lib/redis";
 
-// Limit all World Move API requests per IP.
+// World Move API
 export const worldMoveLimiter = new Ratelimit({
   redis,
   limiter: Ratelimit.slidingWindow(60, "1 m"),
@@ -10,7 +9,7 @@ export const worldMoveLimiter = new Ratelimit({
   prefix: "ratelimit:world-move",
 });
 
-// Limit uncached requests per IP.
+// Individual Lichess requests
 export const lichessLimiter = new Ratelimit({
   redis,
   limiter: Ratelimit.slidingWindow(20, "1 m"),
@@ -18,10 +17,54 @@ export const lichessLimiter = new Ratelimit({
   prefix: "ratelimit:lichess",
 });
 
-// Protect Lichess across all users.
+// Global Lichess requests
 export const globalLichessLimiter = new Ratelimit({
   redis,
   limiter: Ratelimit.slidingWindow(30, "1 m"),
   analytics: false,
   prefix: "ratelimit:lichess-global",
+});
+
+// Registration per IP
+export const registrationLimiter = new Ratelimit({
+  redis,
+  limiter: Ratelimit.slidingWindow(5, "1 h"),
+  analytics: false,
+  prefix: "ratelimit:registration",
+  timeout: 0,
+});
+// Login per IP
+export const loginIPLimiter = new Ratelimit({
+  redis,
+  limiter: Ratelimit.slidingWindow(20, "15 m"),
+  analytics: false,
+  prefix: "ratelimit:login-ip",
+  timeout: 0,
+});
+
+// Login per username
+export const loginUsernameLimiter = new Ratelimit({
+  redis,
+  limiter: Ratelimit.slidingWindow(5, "15 m"),
+  analytics: false,
+  prefix: "ratelimit:login-username",
+  timeout: 0,
+});
+
+// Global registration limit
+export const globalRegistrationLimiter = new Ratelimit({
+  redis,
+  limiter: Ratelimit.slidingWindow(30, "1 m"),
+  analytics: false,
+  prefix: "ratelimit:registration-global",
+  timeout: 0,
+});
+
+// Global login limit
+export const globalLoginLimiter = new Ratelimit({
+  redis,
+  limiter: Ratelimit.slidingWindow(60, "1 m"),
+  analytics: false,
+  prefix: "ratelimit:login-global",
+  timeout: 0,
 });
