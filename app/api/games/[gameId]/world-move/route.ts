@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { finalizeMove, GameConflictError } from "@/lib/game-finalization";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { getClientIP } from "@/lib/request";
@@ -9,7 +10,6 @@ import { getServerEngineMove } from "@/lib/server-engine";
 import {
   reconstructGame,
   applyUciMove,
-  getGameResult,
 } from "@/lib/game";
 
 import {
@@ -69,6 +69,13 @@ async function checkEngineLimits(
       throw engineRateLimitError(globalLimit.reset);
     }
   } catch (error) {
+    if (error instanceof GameConflictError) {
+      return NextResponse.json(
+        { error: error.message },
+        { status: 409 }
+      );
+    }
+
     if (error instanceof WorldMoveError) {
       throw error;
     }
@@ -269,42 +276,22 @@ export async function POST(
       normalizedMove,
     ];
 
-    const outcome = getGameResult(game);
-
-    // Save the move, ratings, engine state and result
-    // together in one atomic operation.
-    const update = await prisma.game.updateMany({
-      where: {
-        id: gameId,
-        userId,
-        result: "IN_PROGRESS",
+    const finalized = await finalizeMove({
+      gameId,
+      userId,
+      previousMoves: storedGame.moves,
+      moves: updatedMoves,
+      previousEngineState: {
         engineUsed: storedGame.engineUsed,
         engineRating: storedGame.engineRating,
-        moves: {
-          equals: storedGame.moves,
-        },
       },
-      data: {
-        moves: updatedMoves,
-        historicalRatingSum,
-        historicalMoveCount,
+      engineState: {
         engineUsed,
         engineRating,
-        result: outcome.result,
-        termination: outcome.termination,
-        completedAt:
-          outcome.result !== "IN_PROGRESS"
-            ? new Date()
-            : null,
+        historicalRatingSum,
+        historicalMoveCount,
       },
     });
-
-    if (update.count !== 1) {
-      return NextResponse.json(
-        { error: "Game state has changed." },
-        { status: 409 }
-      );
-    }
 
     if (engineTakeover) {
       console.log("[ENGINE TAKEOVER]", {
@@ -321,8 +308,7 @@ export async function POST(
 
     return NextResponse.json(
       {
-        id: gameId,
-        moves: updatedMoves,
+        ...finalized,
         move: normalizedMove,
         notation: appliedMove.san,
 
@@ -346,10 +332,6 @@ export async function POST(
         engineTakeover,
         engineRequired: false,
 
-        fen: game.fen(),
-        turn: game.turn(),
-        result: outcome.result,
-        termination: outcome.termination,
       },
       { headers }
     );

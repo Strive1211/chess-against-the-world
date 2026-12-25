@@ -43,10 +43,13 @@ export async function POST() {
     }
 
     try {
-      const game = await prisma.game.create({
-        data: { userId },
-        select: gameSelect,
-      });
+    const game = await prisma.game.create({
+  data: {
+    userId,
+    verified: true,
+  },
+  select: gameSelect,
+});
 
       return NextResponse.json(game, {
         status: 201,

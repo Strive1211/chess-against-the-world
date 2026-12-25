@@ -1,11 +1,11 @@
 import { NextResponse } from "next/server";
+import { finalizeMove, GameConflictError } from "@/lib/game-finalization";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { playerMoveSchema } from "@/lib/validation/game";
 import {
   reconstructGame,
   applyUciMove,
-  getGameResult,
 } from "@/lib/game";
 
 export async function POST(
@@ -106,45 +106,23 @@ export async function POST(
       normalizedMove,
     ];
 
-    const outcome = getGameResult(game);
-
-    const update = await prisma.game.updateMany({
-      where: {
-        id: gameId,
-        userId: session.user.id,
-        result: "IN_PROGRESS",
-        moves: {
-          equals: storedGame.moves,
-        },
-      },
-      data: {
-        moves: updatedMoves,
-        result: outcome.result,
-        termination: outcome.termination,
-        completedAt:
-          outcome.result !== "IN_PROGRESS"
-            ? new Date()
-            : null,
-      },
+    const finalized = await finalizeMove({
+      gameId,
+      userId: session.user.id,
+      previousMoves: storedGame.moves,
+      moves: updatedMoves,
     });
 
-    if (update.count !== 1) {
+    return NextResponse.json(finalized);
+
+  } catch (error) {
+    if (error instanceof GameConflictError) {
       return NextResponse.json(
-        { error: "Game state has changed." },
+        { error: error.message },
         { status: 409 }
       );
     }
 
-    return NextResponse.json({
-      id: gameId,
-      moves: updatedMoves,
-      fen: game.fen(),
-      turn: game.turn(),
-      result: outcome.result,
-      termination: outcome.termination,
-    });
-
-  } catch (error) {
     console.error("[PLAYER MOVE ERROR]", error);
 
     return NextResponse.json(
