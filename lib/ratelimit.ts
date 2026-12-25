@@ -68,3 +68,29 @@ export const globalLoginLimiter = new Ratelimit({
   prefix: "ratelimit:login-global",
   timeout: 0,
 });
+// Stockfish requests per user
+export const engineUserLimiter = new Ratelimit({
+  redis,
+  limiter: Ratelimit.slidingWindow(30, "1 m"),
+  analytics: false,
+  prefix: "ratelimit:engine-user",
+  timeout: 0,
+});
+
+// Stockfish requests per IP
+export const engineIPLimiter = new Ratelimit({
+  redis,
+  limiter: Ratelimit.slidingWindow(40, "1 m"),
+  analytics: false,
+  prefix: "ratelimit:engine-ip",
+  timeout: 0,
+});
+
+// Global Stockfish requests
+export const globalEngineLimiter = new Ratelimit({
+  redis,
+  limiter: Ratelimit.slidingWindow(60, "1 m"),
+  analytics: false,
+  prefix: "ratelimit:engine-global",
+  timeout: 0,
+});

@@ -45,6 +45,8 @@ model Game {
   termination  GameTermination?
   engineUsed   Boolean          @default(false)
   engineRating Int?
+  historicalRatingSum   Float @default(0)
+  historicalMoveCount   Int   @default(0)
   sequenceHash String?
   verified     Boolean          @default(false)
   startedAt    DateTime         @default(now())

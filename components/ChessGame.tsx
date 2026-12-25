@@ -1,341 +1,185 @@
-
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Chess, type Square } from "chess.js";
 import { Chessboard } from "react-chessboard";
-import { getMoveHistory, normalizeMove } from "@/lib/chess";
-import { getEngineMove } from "@/lib/engine";
+import { reconstructGame } from "@/lib/game";
+import { createGame, getGame, getActiveGame, submitPlayerMove, requestWorldMove, terminateGame, type GameState, type PlayerMoveResponse } from "@/lib/game-api";
 import MoveHistory from "@/components/MoveHistory";
 import CapturedPieces from "@/components/CapturedPieces";
 
 type PromotionPiece = "q" | "r" | "b" | "n";
-
-type PendingPromotion = {
-  from: Square;
-  to: Square;
-};
-
-const promotionOptions: {
-  piece: PromotionPiece;
-  symbol: string;
-  label: string;
-}[] = [
-  { piece: "q", symbol: "♕", label: "Queen" },
-  { piece: "r", symbol: "♖", label: "Rook" },
-  { piece: "b", symbol: "♗", label: "Bishop" },
-  { piece: "n", symbol: "♘", label: "Knight" },
+type PendingPromotion = { from: Square; to: Square };
+const promotionOptions: { piece: PromotionPiece; symbol: string; label: string }[] = [
+  { piece: "q", symbol: "\u2655", label: "Queen" },
+  { piece: "r", symbol: "\u2656", label: "Rook" },
+  { piece: "b", symbol: "\u2657", label: "Bishop" },
+  { piece: "n", symbol: "\u2658", label: "Knight" },
 ];
+
+type BoardState = PlayerMoveResponse & Pick<GameState, "engineUsed" | "engineRating">;
 
 export default function ChessGame() {
   const game = useRef(new Chess());
-
+  const current = useRef<BoardState | null>(null);
+  const [state, setState] = useState<BoardState | null>(null);
   const [position, setPosition] = useState(game.current.fen());
+  const [isLoading, setIsLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const initialLoadStarted = useRef(false);
   const [isThinking, setIsThinking] = useState(false);
   const [error, setError] = useState("");
-
-  const [isSurrendered, setIsSurrendered] = useState(false);
-
-  const [
-    showSurrenderConfirmation,
-    setShowSurrenderConfirmation,
-  ] = useState(false);
-
-  const [takeoverRating, setTakeoverRating] =
-    useState<number | null>(null);
-
-  const [pendingPromotion, setPendingPromotion] =
-    useState<PendingPromotion | null>(null);
-
+  const [needsSync, setNeedsSync] = useState(false);
+  const [showSurrenderConfirmation, setShowSurrenderConfirmation] = useState(false);
+  const [takeoverRating, setTakeoverRating] = useState<number | null>(null);
+  const [pendingPromotion, setPendingPromotion] = useState<PendingPromotion | null>(null);
   const requestInProgress = useRef(false);
-
-  const historicalRatingSum = useRef(0);
-  const historicalMoveCount = useRef(0);
-
-  const engineMode = useRef(false);
-  const engineRating = useRef(1500);
-
   const history = game.current.history({ verbose: true });
+  const isSurrendered = state?.termination === "SURRENDER";
+  const isGameFinished = !!state && state.result !== "IN_PROGRESS";
+  const isPopupOpen = pendingPromotion !== null || takeoverRating !== null || showSurrenderConfirmation;
 
-  const isGameFinished =
-    isSurrendered || game.current.isGameOver();
-
-  const isPopupOpen =
-    pendingPromotion !== null ||
-    takeoverRating !== null ||
-    showSurrenderConfirmation;
-
-  async function makeWorldMove() {
-    if (
-      requestInProgress.current ||
-      isSurrendered ||
-      game.current.turn() !== "b" ||
-      game.current.isGameOver()
-    ) {
-      return;
+  function applyState(next: BoardState) {
+    const reconstructed = reconstructGame(next.moves);
+    if (reconstructed.fen() !== next.fen) throw new Error("Server position mismatch.");
+    if (current.current?.id === next.id && !current.current.engineUsed && next.engineUsed) {
+      setTakeoverRating(next.engineRating);
     }
+    game.current = reconstructed;
+    current.current = next;
+    setState(next);
+    setPosition(next.fen);
+    setNeedsSync(false);
+  }
 
+  async function run(action: () => Promise<void>) {
+    if (requestInProgress.current) return;
     requestInProgress.current = true;
     setIsThinking(true);
     setError("");
-
     try {
-      let move: string;
-      let historicalRating: number | null = null;
-
-      if (engineMode.current) {
-        move = await getEngineMove(
-          game.current.fen(),
-          engineRating.current
-        );
-      } else {
-        const moveHistory = getMoveHistory(game.current);
-
-        const response = await fetch(
-          `/api/world-move?play=${encodeURIComponent(moveHistory)}`
-        );
-
-        if (!response.ok) {
-          throw new Error("Failed to fetch World move.");
-        }
-
-        const data = await response.json();
-
-        if (data.move === null) {
-          engineRating.current =
-            historicalMoveCount.current > 0
-              ? Math.round(
-                  historicalRatingSum.current /
-                    historicalMoveCount.current
-                )
-              : 1500;
-
-          engineMode.current = true;
-
-          setTakeoverRating(engineRating.current);
-
-          console.log(
-            "Engine takeover. Target rating:",
-            engineRating.current
-          );
-
-          move = await getEngineMove(
-            game.current.fen(),
-            engineRating.current
-          );
-        } else {
-          if (typeof data.move !== "string") {
-            throw new Error("Invalid historical move.");
-          }
-
-          move = data.move;
-
-          if (
-            typeof data.averageRating === "number" &&
-            Number.isFinite(data.averageRating) &&
-            data.averageRating > 0
-          ) {
-            historicalRating = data.averageRating;
-          }
-        }
-      }
-
-      move = normalizeMove(game.current, move);
-
-      game.current.move({
-        from: move.slice(0, 2),
-        to: move.slice(2, 4),
-        ...(move.length === 5
-          ? { promotion: move[4] }
-          : {}),
-      });
-
-      if (historicalRating !== null) {
-        historicalRatingSum.current += historicalRating;
-        historicalMoveCount.current += 1;
-      }
-
-      setPosition(game.current.fen());
+      await action();
     } catch (err) {
       console.error(err);
-      setError("The World could not make a move. Please retry.");
+      setError(err instanceof Error ? err.message : "Request failed.");
+      if (current.current) {
+        setNeedsSync(true);
+        try { applyState(await getGame(current.current.id)); }
+        catch { /* Keep board locked until synchronization succeeds. */ }
+      }
     } finally {
       requestInProgress.current = false;
       setIsThinking(false);
     }
   }
 
-  function makePlayerMove(
-    from: Square,
-    to: Square,
-    promotion?: PromotionPiece
-  ): boolean {
-    if (
-      requestInProgress.current ||
-      isSurrendered ||
-      showSurrenderConfirmation ||
-      takeoverRating !== null ||
-      game.current.turn() !== "w" ||
-      game.current.isGameOver()
-    ) {
-      return false;
-    }
-
-    try {
-      game.current.move({
-        from,
-        to,
-        ...(promotion ? { promotion } : {}),
-      });
-
-      setPosition(game.current.fen());
-      setPendingPromotion(null);
-
-      if (!game.current.isGameOver()) {
-        void makeWorldMove();
-      }
-
-      return true;
-    } catch {
-      return false;
-    }
+  async function makeWorldMove() {
+    const saved = current.current;
+    if (!saved || saved.result !== "IN_PROGRESS" || saved.turn !== "b") return;
+    applyState(await requestWorldMove(saved.id, saved.moves.length));
   }
 
-  function onPieceDrop({
-    sourceSquare,
-    targetSquare,
-  }: {
-    sourceSquare: string;
-    targetSquare: string | null;
-  }): boolean {
-    if (
-      !targetSquare ||
-      isPopupOpen ||
-      isSurrendered ||
-      requestInProgress.current ||
-      game.current.turn() !== "w" ||
-      game.current.isGameOver()
-    ) {
-      return false;
-    }
+  async function resumeGame() {
+    setIsLoading(true);
+    setLoadFailed(false);
+    await run(async () => {
+      let saved: GameState | null;
+      try {
+        saved = await getActiveGame();
+        if (saved) applyState(saved);
+      } catch (err) {
+        setLoadFailed(true);
+        throw err;
+      }
+      if (saved) await makeWorldMove();
+    });
+    setIsLoading(false);
+  }
 
+  useEffect(() => {
+    if (initialLoadStarted.current) return;
+    initialLoadStarted.current = true;
+    void resumeGame();
+    // Initial load only; the ref also guards development Strict Mode.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function makePlayerMove(from: Square, to: Square, promotion?: PromotionPiece): boolean {
+    const saved = current.current;
+    if (!saved || isLoading || loadFailed || needsSync || requestInProgress.current || saved.result !== "IN_PROGRESS" || saved.turn !== "w" || takeoverRating !== null || showSurrenderConfirmation) return false;
+    setPendingPromotion(null);
+    void run(async () => {
+      const next = await submitPlayerMove(saved.id, from + to + (promotion ?? ""), saved.moves.length);
+      applyState({ ...saved, ...next });
+      await makeWorldMove();
+    });
+    // Snap back until the authoritative server response arrives.
+    return false;
+  }
+
+  function onPieceDrop({ sourceSquare, targetSquare }: { sourceSquare: string; targetSquare: string | null }): boolean {
+    if (!state || isLoading || loadFailed || needsSync || !targetSquare || isPopupOpen || requestInProgress.current || isGameFinished || game.current.turn() !== "w") return false;
     const from = sourceSquare as Square;
     const to = targetSquare as Square;
-
-    const legalMoves = game.current.moves({
-      square: from,
-      verbose: true,
-    });
-
-    const matchingMoves = legalMoves.filter(
-      (move) => move.to === to
-    );
-
-    if (matchingMoves.length === 0) {
-      return false;
-    }
-
-    const requiresPromotion = matchingMoves.some(
-      (move) => Boolean(move.promotion)
-    );
-
-    if (requiresPromotion) {
+    const matching = game.current.moves({ square: from, verbose: true }).filter(move => move.to === to);
+    if (!matching.length) return false;
+    if (matching.some(move => move.promotion)) {
       setPendingPromotion({ from, to });
       return false;
     }
-
     return makePlayerMove(from, to);
   }
 
   function handlePromotion(piece: PromotionPiece) {
-    if (!pendingPromotion) {
-      return;
-    }
-
-    makePlayerMove(
-      pendingPromotion.from,
-      pendingPromotion.to,
-      piece
-    );
+    if (pendingPromotion) makePlayerMove(pendingPromotion.from, pendingPromotion.to, piece);
   }
 
-  function surrenderGame() {
-    if (
-      requestInProgress.current ||
-      isSurrendered ||
-      game.current.isGameOver() ||
-      game.current.history().length === 0
-    ) {
-      return;
-    }
-
-    setIsSurrendered(true);
+  async function surrenderGame() {
     setShowSurrenderConfirmation(false);
-    setPendingPromotion(null);
-    setTakeoverRating(null);
-    setError("");
+    await run(async () => {
+      const saved = current.current;
+      if (!saved || saved.result !== "IN_PROGRESS") return;
+      applyState(await terminateGame(saved.id, "SURRENDER", saved.moves.length));
+    });
+  }
+
+  async function restartGame() {
+    if (isLoading || loadFailed) return;
+    await run(async () => {
+      if (needsSync && current.current) applyState(await getGame(current.current.id));
+      const saved = current.current;
+      if (saved?.result === "IN_PROGRESS") {
+        applyState(await terminateGame(saved.id, "ABANDON", saved.moves.length));
+      }
+      applyState(await createGame());
+      setPendingPromotion(null);
+      setTakeoverRating(null);
+      setShowSurrenderConfirmation(false);
+    });
+  }
+
+  async function retry() {
+    if (loadFailed) { await resumeGame(); return; }
+    if (!current.current) { await restartGame(); return; }
+    await run(async () => {
+      applyState(await getGame(current.current!.id));
+      await makeWorldMove();
+    });
   }
 
   function getGameStatus(): string {
-    if (isSurrendered) {
-      return "You surrendered to the World!";
-    }
-
-    if (game.current.isCheckmate()) {
-      return game.current.turn() === "b"
-        ? "You defeated the World!"
-        : "The World defeated you!";
-    }
-
-    if (game.current.isStalemate()) {
-      return "Draw by stalemate";
-    }
-
-    if (game.current.isThreefoldRepetition()) {
-      return "Draw by threefold repetition";
-    }
-
-    if (game.current.isInsufficientMaterial()) {
-      return "Draw by insufficient material";
-    }
-
-    if (game.current.isDraw()) {
-      return "Game drawn";
-    }
-
-    if (pendingPromotion) {
-      return "Choose your promotion piece";
-    }
-
-    if (isThinking) {
-      return "The World is thinking...";
-    }
-
-    return game.current.turn() === "w"
-      ? "Your turn"
-      : "World's turn";
-  }
-
-  function restartGame() {
-    if (requestInProgress.current) {
-      return;
-    }
-
-    game.current.reset();
-
-    historicalRatingSum.current = 0;
-    historicalMoveCount.current = 0;
-
-    engineMode.current = false;
-    engineRating.current = 1500;
-
-    setPosition(game.current.fen());
-    setIsThinking(false);
-    setPendingPromotion(null);
-    setTakeoverRating(null);
-    setIsSurrendered(false);
-    setShowSurrenderConfirmation(false);
-    setError("");
+    if (isLoading) return "Restoring saved game...";
+    if (loadFailed) return "Unable to load saved game";
+    if (isThinking) return current.current?.turn === "b" ? "The World is thinking..." : "Updating game...";
+    if (needsSync) return "Game needs synchronization";
+    if (!state) return "Select New Game to begin";
+    if (isSurrendered) return "You surrendered to the World!";
+    if (state.result === "WIN") return "You defeated the World!";
+    if (state.result === "LOSS") return "The World defeated you!";
+    if (state.result === "ABANDONED") return "Game abandoned";
+    if (state.result === "DRAW") return "Draw — " + (state.termination ?? "").toLowerCase().replaceAll("_", " ");
+    if (pendingPromotion) return "Choose your promotion piece";
+    return state.turn === "w" ? "Your turn" : "World's turn";
   }
 
   return (
@@ -376,7 +220,7 @@ export default function ChessGame() {
               options={{
                 position,
                 allowDragging:
-                  !isThinking &&
+                  !!state && !isLoading && !loadFailed && !needsSync && !isThinking &&
                   !isPopupOpen &&
                   !isGameFinished &&
                   game.current.turn() === "w",
@@ -401,7 +245,7 @@ export default function ChessGame() {
                              p-6 text-center text-white shadow-xl"
                 >
                   <div className="mb-4 text-5xl">
-                    {takeoverRating < 1800 ? "💀" : "🔥"}
+                    {takeoverRating < 1800 ? "\u{1F480}" : "\u{1F525}"}
                   </div>
 
                   <h2 className="mb-3 text-xl font-bold">
@@ -511,7 +355,7 @@ export default function ChessGame() {
 
                   <div className="mt-6 space-y-3">
                     <button
-                      onClick={surrenderGame}
+                      onClick={() => void surrenderGame()}
                       className="w-full rounded-lg
                                  bg-red-700 px-4 py-3
                                  font-medium hover:bg-red-600"
@@ -569,13 +413,13 @@ export default function ChessGame() {
 
           {/* Error handling */}
 
-          {error && !isGameFinished && (
+          {error && (
             <div className="text-center text-red-500">
               <p>{error}</p>
 
               <button
-                disabled={isThinking || isPopupOpen}
-                onClick={() => void makeWorldMove()}
+                disabled={isLoading || isThinking || isPopupOpen}
+                onClick={() => void retry()}
                 className="mt-2 rounded border px-4 py-2"
               >
                 Retry
@@ -590,8 +434,8 @@ export default function ChessGame() {
           <MoveHistory history={history} />
 
           <button
-            onClick={restartGame}
-            disabled={isThinking || isPopupOpen}
+            onClick={() => void restartGame()}
+            disabled={isLoading || loadFailed || isThinking || isPopupOpen}
             className="w-full rounded-lg bg-neutral-800
                        px-4 py-3 font-medium text-white
                        hover:bg-neutral-700
@@ -605,7 +449,7 @@ export default function ChessGame() {
               setShowSurrenderConfirmation(true)
             }
             disabled={
-              isThinking ||
+              !state || isLoading || loadFailed || needsSync || isThinking ||
               isGameFinished ||
               isPopupOpen ||
               history.length === 0

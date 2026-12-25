@@ -1,0 +1,3 @@
+-- AlterTable
+ALTER TABLE "Game" ADD COLUMN     "historicalMoveCount" INTEGER NOT NULL DEFAULT 0,
+ADD COLUMN     "historicalRatingSum" DOUBLE PRECISION NOT NULL DEFAULT 0;
