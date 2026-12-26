@@ -347,6 +347,8 @@ const thinkingTime = getThinkingTime();
           {/* Chessboard and overlays */}
 
           <div className="relative border-2 border-[#36577e]">
+            <div className={!state ? "pointer-events-none select-none grayscale opacity-40" : undefined}
+              aria-hidden={!state ? true : undefined} inert={!state}>
             <Chessboard
               options={{
                 position,
@@ -362,6 +364,36 @@ const thinkingTime = getThinkingTime();
                 onPieceDrop,
               }}
             />
+            </div>
+
+            {/* Inactive board: a game must be created before any move. */}
+            {!state && (
+              <div className="absolute inset-0 z-10 flex items-center justify-center bg-[#08111f]/60 p-3 sm:p-5">
+                <div className="w-full max-w-xs border border-[#36577e] bg-[#101d30] p-4 text-center shadow-xl sm:p-6">
+                  {isLoading || isThinking ? (
+                    <p role="status" className="text-sm text-[#a0b6d0]">
+                      {isLoading ? "Restoring saved game..." : "Starting game..."}
+                    </p>
+                  ) : loadFailed ? (
+                    <>
+                      <h2 className="text-lg font-bold text-[#d5e5f5]">Unable to load game</h2>
+                      <button type="button" onClick={() => void retry()}
+                        className="mt-4 w-full border border-[#4f8dd2] bg-[#174375] px-4 py-3 font-medium text-white hover:bg-[#255a93]">
+                        [ RETRY ]
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <h2 className="text-lg font-bold text-[#d5e5f5] sm:text-xl">Press New Game to play</h2>
+                      <button type="button" onClick={() => void restartGame()}
+                        className="mt-4 w-full border border-[#4f8dd2] bg-[#174375] px-4 py-3 font-medium text-white hover:bg-[#255a93] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#83bfff]">
+                        [ NEW GAME ]
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Engine takeover popup */}
 
@@ -613,6 +645,7 @@ const thinkingTime = getThinkingTime();
     </div>
   );
 }
+
 
 
 

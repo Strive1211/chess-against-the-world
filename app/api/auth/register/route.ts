@@ -7,6 +7,7 @@ import {
   globalRegistrationLimiter,
 } from "@/lib/ratelimit";
 import { getClientIP } from "@/lib/request";
+import { checkEmailDomain } from "@/lib/email-domain";
 
 export async function POST(request: Request) {
   const ip = getClientIP(request);
@@ -85,6 +86,24 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: "Username or email is already registered." },
         { status: 409 }
+      );
+    }
+
+    // Validate mail routing before hashing or creating an account.
+    const domainStatus = await checkEmailDomain(email);
+
+    if (domainStatus === "invalid") {
+      return NextResponse.json(
+        { error: "Enter an email address from a domain that accepts email." },
+        { status: 400 }
+      );
+    }
+
+    if (domainStatus === "unavailable") {
+      console.warn("[REGISTRATION EMAIL DNS UNAVAILABLE]");
+      return NextResponse.json(
+        { error: "Email domain check is temporarily unavailable. Please try again." },
+        { status: 503 }
       );
     }
 

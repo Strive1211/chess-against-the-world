@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
+import { registrationSchema } from "@/lib/validation/auth";
 
 export default function AuthForm() {
   const router = useRouter();
@@ -42,8 +43,9 @@ export default function AuthForm() {
 
     try {
       if (isRegistering) {
-        if (password !== confirmPassword) {
-          setError("Passwords do not match.");
+        const validation = registrationSchema.safeParse({ username, email, password, confirmPassword });
+        if (!validation.success) {
+          setError(validation.error.issues[0]?.message ?? "Invalid registration details.");
           return;
         }
 
@@ -52,12 +54,7 @@ export default function AuthForm() {
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({
-            username,
-            email,
-            password,
-            confirmPassword,
-          }),
+          body: JSON.stringify(validation.data),
         });
 
         const data = await response.json();
@@ -136,15 +133,21 @@ export default function AuthForm() {
             type="text"
             value={username}
             onChange={(e) => setUsername(e.target.value)}
-            placeholder="Choose a username"
+            placeholder={isRegistering ? "Choose a username" : "Enter your username"}
             autoComplete="username"
-            minLength={3}
-            maxLength={20}
-            pattern="[a-zA-Z0-9_]+"
+            minLength={isRegistering ? 4 : 3}
+            maxLength={isRegistering ? 16 : 20}
+            pattern={isRegistering ? "[a-zA-Z][a-zA-Z0-9_]{3,15}" : "[a-zA-Z0-9_]+"}
+            aria-describedby={isRegistering ? "username-rules" : undefined}
             required
             disabled={isLoading}
             className={inputStyle}
           />
+          {isRegistering && (
+            <p id="username-rules" className="mt-1 text-xs leading-relaxed text-[#a0b6d0]">
+              4–16 characters. Start with a letter; letters, numbers and underscores only.
+            </p>
+          )}
         </div>
 
         {isRegistering && (
@@ -159,13 +162,17 @@ export default function AuthForm() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
+              placeholder="you@yourmail.com"
+              aria-describedby="email-rules"
               autoComplete="email"
               maxLength={254}
               required
               disabled={isLoading}
               className={inputStyle}
             />
+            <p id="email-rules" className="mt-1 text-xs leading-relaxed text-[#a0b6d0]">
+              Use an email address from a domain with mail service. No verification code is required.
+            </p>
           </div>
         )}
 
@@ -209,6 +216,9 @@ export default function AuthForm() {
               {showPassword ? "Hide" : "Show"}
             </button>
           </div>
+          {isRegistering && (
+            <p className="mt-1 text-xs text-[#a0b6d0]">12–128 characters.</p>
+          )}
         </div>
 
         {isRegistering && (
@@ -277,3 +287,4 @@ export default function AuthForm() {
     </div>
   );
 }
+
