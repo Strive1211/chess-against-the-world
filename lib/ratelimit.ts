@@ -4,7 +4,7 @@ import { redis } from "@/lib/redis";
 // World Move API
 export const worldMoveLimiter = new Ratelimit({
   redis,
-  limiter: Ratelimit.slidingWindow(60, "1 m"),
+  limiter: Ratelimit.slidingWindow(300, "1 m"),
   analytics: false,
   prefix: "ratelimit:world-move",
 });
@@ -54,7 +54,7 @@ export const loginUsernameLimiter = new Ratelimit({
 // Global registration limit
 export const globalRegistrationLimiter = new Ratelimit({
   redis,
-  limiter: Ratelimit.slidingWindow(30, "1 m"),
+  limiter: Ratelimit.slidingWindow(120, "1 m"),
   analytics: false,
   prefix: "ratelimit:registration-global",
   timeout: 0,
@@ -63,7 +63,7 @@ export const globalRegistrationLimiter = new Ratelimit({
 // Global login limit
 export const globalLoginLimiter = new Ratelimit({
   redis,
-  limiter: Ratelimit.slidingWindow(60, "1 m"),
+  limiter: Ratelimit.slidingWindow(300, "1 m"),
   analytics: false,
   prefix: "ratelimit:login-global",
   timeout: 0,
@@ -80,7 +80,7 @@ export const engineUserLimiter = new Ratelimit({
 // Stockfish requests per IP
 export const engineIPLimiter = new Ratelimit({
   redis,
-  limiter: Ratelimit.slidingWindow(40, "1 m"),
+  limiter: Ratelimit.slidingWindow(150, "1 m"),
   analytics: false,
   prefix: "ratelimit:engine-ip",
   timeout: 0,
