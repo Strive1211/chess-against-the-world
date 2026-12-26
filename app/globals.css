@@ -47,3 +47,10 @@ button:disabled { cursor: not-allowed; }
   scrollbar-width: thin;
 }
 
+
+/* Display typeface only; keep the existing mono font everywhere else. */
+h1, h2, h3 {
+  font-family: var(--font-rcl-slicer), var(--font-geist-mono), monospace;
+  font-weight: 400;
+}
+
