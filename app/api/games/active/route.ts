@@ -1,9 +1,10 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse, connection } from "next/server";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
 import { reconstructGame } from "@/lib/game";
 
 export async function GET() {
+  await connection();
   try {
     const session = await auth();
 

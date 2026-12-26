@@ -1,4 +1,4 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse, connection } from "next/server";
 import { auth } from "@/auth";
 import { getClientIP } from "@/lib/request";
 
@@ -8,6 +8,7 @@ import {
 } from "@/lib/world-service";
 
 export async function GET(request: Request) {
+  await connection();
   try {
     const session = await auth();
 

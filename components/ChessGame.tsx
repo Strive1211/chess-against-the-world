@@ -73,11 +73,27 @@ export default function ChessGame() {
     }
   }
 
-  async function makeWorldMove() {
-    const saved = current.current;
-    if (!saved || saved.result !== "IN_PROGRESS" || saved.turn !== "b") return;
-    applyState(await requestWorldMove(saved.id, saved.moves.length));
-  }
+async function makeWorldMove() {
+  const saved = current.current;
+
+  if (
+    !saved ||
+    saved.result !== "IN_PROGRESS" ||
+    saved.turn !== "b"
+  ) return;
+
+  const thinkingTime =
+    2000 + Math.floor(Math.random() * 3001);
+
+  const [next] = await Promise.all([
+    requestWorldMove(saved.id, saved.moves.length),
+    new Promise<void>((resolve) =>
+      setTimeout(resolve, thinkingTime)
+    ),
+  ]);
+
+  applyState(next);
+}
 
   async function resumeGame() {
     setIsLoading(true);

@@ -1,8 +1,9 @@
-import { NextResponse } from "next/server";
+﻿import { NextResponse, connection } from "next/server";
 import { auth } from "@/auth";
 import { getPlayerStats } from "@/lib/stats";
 
 export async function GET() {
+  await connection();
   try {
     const session = await auth();
 

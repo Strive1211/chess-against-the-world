@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import AuthForm from "@/components/AuthForm";
+import Navbar from "@/components/Navbar";
 
 async function AuthenticationGate() {
   const session = await auth();
