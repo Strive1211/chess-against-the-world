@@ -33,7 +33,7 @@ export default function Home() {
           </p>
           <p className="mt-4 max-w-lg text-sm leading-relaxed text-[#a0b6d0] sm:text-base">
             Play against the most common replies from real chess games.
-            When history runs out, a chess engine takes over.
+            When history runs out, the future takes over.
           </p>
           <div className="mt-8 border-y border-dashed border-[#36577e] py-4 text-sm text-[#a0b6d0]">
             <p><span className="text-[#83bfff]">&gt;</span> Play against real historical moves.</p>
