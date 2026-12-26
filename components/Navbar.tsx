@@ -2,7 +2,7 @@ import Link from "next/link";
 import LogoutButton from "@/components/LogoutButton";
 
 type NavbarProps = {
-  active: "dashboard" | "play" | "leaderboard";
+  active: "dashboard" | "play" | "leaderboard" | "history";
   username?: string | null;
 };
 
@@ -14,6 +14,7 @@ export default function Navbar({
     { id: "dashboard", label: "Dashboard", href: "/dashboard" },
     { id: "play", label: "Play", href: "/play" },
     { id: "leaderboard", label: "Leaderboard", href: "/leaderboard" },
+    { id: "history", label: "History", href: "/history" },
   ];
 
   return (
@@ -21,8 +22,10 @@ export default function Navbar({
                     justify-between gap-4 border-b
                     border-zinc-800 pb-4">
 
-      <Link href="/dashboard"
-            className="text-lg font-bold">
+      <Link
+        href="/dashboard"
+        className="text-lg font-bold"
+      >
         ♟ The World
       </Link>
 
