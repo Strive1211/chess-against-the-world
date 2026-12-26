@@ -38,6 +38,7 @@ export default function ChessGame() {
   const [pendingPromotion, setPendingPromotion] = useState<PendingPromotion | null>(null);
   const requestInProgress = useRef(false);
   const [history, setHistory] = useState<Move[]>([]);
+  const [checkedKing, setCheckedKing] = useState<Square | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
   const [legalSquareStyles, setLegalSquareStyles] = useState<Record<string, CSSProperties>>({});
@@ -120,6 +121,12 @@ export default function ChessGame() {
     setState(next);
     setPosition(next.fen);
     setHistory(nextHistory);
+    const kingInCheck = reconstructed.isCheck()
+      ? reconstructed.board().flat().find(
+          piece => piece?.type === "k" && piece.color === reconstructed.turn()
+        )
+      : null;
+    setCheckedKing(kingInCheck?.square ?? null);
     clearSelection();
     setNeedsSync(false);
   }
@@ -154,7 +161,7 @@ async function makeWorldMove() {
     saved.turn !== "b"
   ) return;
 
-const thinkingTime = getThinkingTime();;
+const thinkingTime = getThinkingTime();
 
   const [next] = await Promise.all([
     requestWorldMove(saved.id, saved.moves.length),
@@ -271,6 +278,24 @@ const thinkingTime = getThinkingTime();;
     return state.turn === "w" ? "Your turn" : "World's turn";
   }
 
+  const boardHighlights: Record<string, CSSProperties> = {};
+  const lastMove = history[history.length - 1];
+
+  if (lastMove) {
+    boardHighlights[lastMove.from] = { backgroundColor: "#82a5c5" };
+    boardHighlights[lastMove.to] = { backgroundColor: "#6199cf" };
+  }
+
+  if (checkedKing) {
+    boardHighlights[checkedKing] = { backgroundColor: "#d35f66" };
+  }
+
+  if (canPlay) {
+    for (const [square, style] of Object.entries(legalSquareStyles)) {
+      boardHighlights[square] = { ...boardHighlights[square], ...style };
+    }
+  }
+
   return (
     <div className="mx-auto w-full max-w-[960px] font-mono"
       onPointerDownCapture={() => { if (soundEnabled) setChessSoundEnabled(true); }}
@@ -328,7 +353,7 @@ const thinkingTime = getThinkingTime();;
                 darkSquareStyle: { backgroundColor: "#56789b" },
                 lightSquareStyle: { backgroundColor: "#d5e1ed" },
                 allowDragging: canPlay,
-                squareStyles: canPlay ? legalSquareStyles : {},
+                squareStyles: boardHighlights,
                 canDragPiece: ({ piece }) => canPlay && piece.pieceType.startsWith("w"),
                 onSquareClick,
                 onPieceDrag: ({ square }) => {
@@ -588,5 +613,6 @@ const thinkingTime = getThinkingTime();;
     </div>
   );
 }
+
 
 
