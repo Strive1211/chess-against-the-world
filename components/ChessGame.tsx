@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Chess, type Move, type Square } from "chess.js";
 import { Chessboard } from "react-chessboard";
 import { reconstructGame } from "@/lib/game";
 import { createGame, getGame, getActiveGame, submitPlayerMove, requestWorldMove, terminateGame, type GameState, type PlayerMoveResponse } from "@/lib/game-api";
 import MoveHistory from "@/components/MoveHistory";
 import CapturedPieces from "@/components/CapturedPieces";
+import { playChessSound, setChessSoundEnabled } from "@/lib/chess-sound";
 
 type PromotionPiece = "q" | "r" | "b" | "n";
 type PendingPromotion = { from: Square; to: Square };
@@ -18,7 +19,9 @@ const promotionOptions: { piece: PromotionPiece; symbol: string; label: string }
 ];
 
 type BoardState = PlayerMoveResponse & Pick<GameState, "engineUsed" | "engineRating">;
-
+function getThinkingTime(): number {
+  return 2000 + Math.floor(Math.random() * 3001);
+}
 export default function ChessGame() {
   const game = useRef(new Chess());
   const current = useRef<BoardState | null>(null);
@@ -35,9 +38,58 @@ export default function ChessGame() {
   const [pendingPromotion, setPendingPromotion] = useState<PendingPromotion | null>(null);
   const requestInProgress = useRef(false);
   const [history, setHistory] = useState<Move[]>([]);
+  const [soundEnabled, setSoundEnabled] = useState(true);
+  const [selectedSquare, setSelectedSquare] = useState<Square | null>(null);
+  const [legalSquareStyles, setLegalSquareStyles] = useState<Record<string, CSSProperties>>({});
   const isSurrendered = state?.termination === "SURRENDER";
   const isGameFinished = !!state && state.result !== "IN_PROGRESS";
   const isPopupOpen = pendingPromotion !== null || takeoverRating !== null || showSurrenderConfirmation;
+
+  const canPlay = !!state && !isLoading && !loadFailed && !needsSync &&
+    !isThinking && !isPopupOpen && !isGameFinished && state?.turn === "w";
+
+  function clearSelection() {
+    setSelectedSquare(null);
+    setLegalSquareStyles({});
+  }
+
+  function selectSquare(square: Square) {
+    if (!canPlay || requestInProgress.current || game.current.get(square)?.color !== "w") {
+      clearSelection();
+      return;
+    }
+    const styles: Record<string, CSSProperties> = {
+      [square]: { boxShadow: "inset 0 0 0 4px #258ade" },
+    };
+    for (const move of game.current.moves({ square, verbose: true })) {
+      styles[move.to] = move.captured
+        ? { boxShadow: "inset 0 0 0 5px rgba(13, 42, 70, .8)" }
+        : { backgroundImage: "radial-gradient(circle, rgba(13, 42, 70, .65) 0 19%, transparent 20%)" };
+    }
+    setSelectedSquare(square);
+    setLegalSquareStyles(styles);
+  }
+
+  function onSquareClick({ square }: { square: string }) {
+    if (!canPlay || requestInProgress.current) return;
+    const target = square as Square;
+    if (selectedSquare === target) {
+      clearSelection();
+      return;
+    }
+    if (selectedSquare && game.current.moves({ square: selectedSquare, verbose: true }).some(move => move.to === target)) {
+      onPieceDrop({ sourceSquare: selectedSquare, targetSquare: target });
+      return;
+    }
+    selectSquare(target);
+  }
+
+  function toggleSound() {
+    const value = !soundEnabled;
+    setSoundEnabled(value);
+    setChessSoundEnabled(value);
+    if (value) playChessSound("move");
+  }
 
   function applyState(next: BoardState) {
     const reconstructed = reconstructGame(next.moves);
@@ -45,11 +97,30 @@ export default function ChessGame() {
     if (current.current?.id === next.id && !current.current.engineUsed && next.engineUsed) {
       setTakeoverRating(next.engineRating);
     }
+    const previous = current.current;
+    const nextHistory = reconstructed.history({ verbose: true });
+    const lastMove = nextHistory[nextHistory.length - 1];
+
+    // Play only new confirmed moves or a newly finished game, never restored history.
+    if (previous?.id === next.id && previous.result === "IN_PROGRESS") {
+      const advanced = next.moves.length === previous.moves.length + 1;
+      if (next.result === "WIN") playChessSound("win");
+      else if (next.result === "LOSS") playChessSound("loss");
+      else if (next.result === "DRAW") playChessSound("draw");
+      else if (advanced && lastMove) {
+        if (lastMove.san.includes("+")) playChessSound("check");
+        else if (lastMove.promotion) playChessSound("promotion");
+        else if (lastMove.san.startsWith("O-O")) playChessSound("castle");
+        else playChessSound(lastMove.captured ? "capture" : "move");
+      }
+    }
+
     game.current = reconstructed;
     current.current = next;
     setState(next);
     setPosition(next.fen);
-    setHistory(reconstructed.history({ verbose: true }));
+    setHistory(nextHistory);
+    clearSelection();
     setNeedsSync(false);
   }
 
@@ -83,8 +154,7 @@ async function makeWorldMove() {
     saved.turn !== "b"
   ) return;
 
-  const thinkingTime =
-    2000 + Math.floor(Math.random() * 3001);
+const thinkingTime = getThinkingTime();;
 
   const [next] = await Promise.all([
     requestWorldMove(saved.id, saved.moves.length),
@@ -124,6 +194,7 @@ async function makeWorldMove() {
   function makePlayerMove(from: Square, to: Square, promotion?: PromotionPiece): boolean {
     const saved = current.current;
     if (!saved || isLoading || loadFailed || needsSync || requestInProgress.current || saved.result !== "IN_PROGRESS" || saved.turn !== "w" || takeoverRating !== null || showSurrenderConfirmation) return false;
+    clearSelection();
     setPendingPromotion(null);
     void run(async () => {
       const next = await submitPlayerMove(saved.id, from + to + (promotion ?? ""), saved.moves.length);
@@ -135,6 +206,7 @@ async function makeWorldMove() {
   }
 
   function onPieceDrop({ sourceSquare, targetSquare }: { sourceSquare: string; targetSquare: string | null }): boolean {
+    clearSelection();
     if (!state || isLoading || loadFailed || needsSync || !targetSquare || isPopupOpen || requestInProgress.current || isGameFinished || game.current.turn() !== "w") return false;
     const from = sourceSquare as Square;
     const to = targetSquare as Square;
@@ -200,7 +272,9 @@ async function makeWorldMove() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[960px] font-mono">
+    <div className="mx-auto w-full max-w-[960px] font-mono"
+      onPointerDownCapture={() => { if (soundEnabled) setChessSoundEnabled(true); }}
+      onKeyDownCapture={() => { if (soundEnabled) setChessSoundEnabled(true); }}>
       <div className="grid grid-cols-1 items-start
                       gap-5 lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)]">
 
@@ -253,11 +327,13 @@ async function makeWorldMove() {
                 position,
                 darkSquareStyle: { backgroundColor: "#56789b" },
                 lightSquareStyle: { backgroundColor: "#d5e1ed" },
-                allowDragging:
-                  !!state && !isLoading && !loadFailed && !needsSync && !isThinking &&
-                  !isPopupOpen &&
-                  !isGameFinished &&
-                  state?.turn === "w",
+                allowDragging: canPlay,
+                squareStyles: canPlay ? legalSquareStyles : {},
+                canDragPiece: ({ piece }) => canPlay && piece.pieceType.startsWith("w"),
+                onSquareClick,
+                onPieceDrag: ({ square }) => {
+                  if (square) selectSquare(square as Square);
+                },
                 onPieceDrop,
               }}
             />
@@ -467,6 +543,17 @@ async function makeWorldMove() {
           <MoveHistory history={history} />
 
           <button
+            type="button"
+            onClick={toggleSound}
+            aria-pressed={soundEnabled}
+            className="w-full rounded-sm border border-[#36577e] bg-[#101d30]
+                       px-4 py-3 text-sm text-[#83bfff] hover:bg-[#174375]
+                       focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#83bfff]"
+          >
+            [ SOUND: {soundEnabled ? "ON" : "OFF"} ]
+          </button>
+
+          <button
             onClick={() => void restartGame()}
             disabled={isLoading || loadFailed || isThinking || isPopupOpen}
             className="w-full rounded-sm bg-[#174375]
@@ -501,4 +588,5 @@ async function makeWorldMove() {
     </div>
   );
 }
+
 
