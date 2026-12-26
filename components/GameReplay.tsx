@@ -39,16 +39,16 @@ export default function GameReplay({
   const currentPosition = positions[currentMove];
 
   const buttonStyle =
-    "rounded-lg bg-zinc-800 px-4 py-3 font-medium " +
-    "hover:bg-zinc-700 disabled:opacity-30 " +
+    "rounded-sm border border-[#36577e] bg-[#174375] px-2 py-3 font-medium " +
+    "hover:bg-[#255a93] disabled:opacity-30 " +
     "disabled:cursor-not-allowed";
 
   return (
     <div className="mx-auto max-w-[550px] space-y-4">
 
-      <div className="text-center">
+      <div className="border border-[#294563] bg-[#101d30] p-3 text-center">
         <p className="font-semibold">
-          Move {currentMove} of {moves.length}
+          Half-move {currentMove} of {moves.length}
         </p>
 
         <p className="text-sm text-zinc-400">
@@ -59,6 +59,8 @@ export default function GameReplay({
       <Chessboard
         options={{
           position: currentPosition.fen,
+          darkSquareStyle: { backgroundColor: "#56789b" },
+          lightSquareStyle: { backgroundColor: "#d5e1ed" },
           allowDragging: false,
           onPieceDrop: () => false,
         }}
@@ -115,7 +117,7 @@ export default function GameReplay({
         onChange={(event) =>
           setCurrentMove(Number(event.target.value))
         }
-        className="w-full accent-emerald-500"
+        className="w-full accent-[#4eaaff]"
       />
 
     </div>

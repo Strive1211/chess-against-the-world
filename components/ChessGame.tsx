@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Chess, type Square } from "chess.js";
+import { Chess, type Move, type Square } from "chess.js";
 import { Chessboard } from "react-chessboard";
 import { reconstructGame } from "@/lib/game";
 import { createGame, getGame, getActiveGame, submitPlayerMove, requestWorldMove, terminateGame, type GameState, type PlayerMoveResponse } from "@/lib/game-api";
@@ -23,7 +23,7 @@ export default function ChessGame() {
   const game = useRef(new Chess());
   const current = useRef<BoardState | null>(null);
   const [state, setState] = useState<BoardState | null>(null);
-  const [position, setPosition] = useState(game.current.fen());
+  const [position, setPosition] = useState(() => new Chess().fen());
   const [isLoading, setIsLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const initialLoadStarted = useRef(false);
@@ -34,7 +34,7 @@ export default function ChessGame() {
   const [takeoverRating, setTakeoverRating] = useState<number | null>(null);
   const [pendingPromotion, setPendingPromotion] = useState<PendingPromotion | null>(null);
   const requestInProgress = useRef(false);
-  const history = game.current.history({ verbose: true });
+  const [history, setHistory] = useState<Move[]>([]);
   const isSurrendered = state?.termination === "SURRENDER";
   const isGameFinished = !!state && state.result !== "IN_PROGRESS";
   const isPopupOpen = pendingPromotion !== null || takeoverRating !== null || showSurrenderConfirmation;
@@ -49,6 +49,7 @@ export default function ChessGame() {
     current.current = next;
     setState(next);
     setPosition(next.fen);
+    setHistory(reconstructed.history({ verbose: true }));
     setNeedsSync(false);
   }
 
@@ -186,7 +187,7 @@ async function makeWorldMove() {
   function getGameStatus(): string {
     if (isLoading) return "Restoring saved game...";
     if (loadFailed) return "Unable to load saved game";
-    if (isThinking) return current.current?.turn === "b" ? "The World is thinking..." : "Updating game...";
+    if (isThinking) return state?.turn === "b" ? "The World is thinking..." : "Updating game...";
     if (needsSync) return "Game needs synchronization";
     if (!state) return "Select New Game to begin";
     if (isSurrendered) return "You surrendered to the World!";
@@ -199,9 +200,9 @@ async function makeWorldMove() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[850px]">
+    <div className="mx-auto w-full max-w-[960px] font-mono">
       <div className="grid grid-cols-1 items-start
-                      gap-6 md:grid-cols-[minmax(0,500px)_minmax(0,1fr)]">
+                      gap-5 lg:grid-cols-[minmax(0,560px)_minmax(0,1fr)]">
 
         {/* Main gameplay area */}
 
@@ -209,37 +210,54 @@ async function makeWorldMove() {
 
           {/* World player information */}
 
-          <div className="space-y-2">
-            <p className="font-semibold">
-              The World
-            </p>
-
-            <CapturedPieces
-              history={history}
-              color="b"
-            />
+          <div className="border border-[#294563] bg-[#101d30] p-3 sm:p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="text-xs uppercase tracking-wider text-[#8299b5]">
+                  Opponent / Black
+                </p>
+                <p className="mt-1 text-lg font-bold text-[#d5e5f5]">
+                  The World
+                </p>
+              </div>
+              {isThinking && state?.turn === "b" && !isGameFinished && (
+                <div aria-hidden="true" className="flex h-6 items-center gap-1">
+                  {Array.from({ length: 8 }, (_, index) => (
+                    <span
+                      key={index}
+                      className="h-4 w-1.5 bg-[#6dbaff] motion-safe:animate-pulse"
+                      style={{ animationDelay: `${index * 100}ms` }}
+                    />
+                  ))}
+                </div>
+              )}
+            </div>
+            <div className="mt-3 border-t border-[#294563] pt-2">
+              <CapturedPieces history={history} color="b" />
+            </div>
           </div>
 
           {/* Game status */}
-
-          <p
-            aria-live="polite"
-            className="text-center font-medium"
-          >
-            {getGameStatus()}
-          </p>
+          <div className="flex min-h-12 items-center gap-2 border border-[#294563] bg-[#08111f] px-3 py-2 text-sm text-[#83bfff]">
+            <span aria-hidden="true" className="text-[#4eaaff]">&gt;</span>
+            <p aria-live="polite" className="min-w-0 break-words font-medium">
+              {getGameStatus()}
+            </p>
+          </div>
 
           {/* Chessboard and overlays */}
 
-          <div className="relative">
+          <div className="relative border-2 border-[#36577e]">
             <Chessboard
               options={{
                 position,
+                darkSquareStyle: { backgroundColor: "#56789b" },
+                lightSquareStyle: { backgroundColor: "#d5e1ed" },
                 allowDragging:
                   !!state && !isLoading && !loadFailed && !needsSync && !isThinking &&
                   !isPopupOpen &&
                   !isGameFinished &&
-                  game.current.turn() === "w",
+                  state?.turn === "w",
                 onPieceDrop,
               }}
             />
@@ -256,13 +274,13 @@ async function makeWorldMove() {
                   role="dialog"
                   aria-modal="true"
                   aria-label="World announcement"
-                  className="w-[90%] rounded-xl border
-                             border-neutral-700 bg-neutral-900
-                             p-6 text-center text-white shadow-xl"
+                  className="w-[94%] max-h-[96%] overflow-y-auto rounded-sm border
+                             border-[#36577e] bg-[#101d30]
+                             p-3 sm:p-5 text-center text-white shadow-xl"
                 >
-                  <div className="mb-4 text-5xl">
-                    {takeoverRating < 1800 ? "\u{1F480}" : "\u{1F525}"}
-                  </div>
+                  <p className="mb-3 text-xs uppercase tracking-widest text-[#83bfff]">
+                    [ WORLD ANNOUNCEMENT ]
+                  </p>
 
                   <h2 className="mb-3 text-xl font-bold">
                     {takeoverRating < 1800
@@ -278,9 +296,9 @@ async function makeWorldMove() {
 
                   <button
                     onClick={() => setTakeoverRating(null)}
-                    className="mt-6 w-full rounded-lg
-                               bg-neutral-700 px-4 py-3
-                               font-medium hover:bg-neutral-600"
+                    className="mt-6 w-full rounded-sm
+                               bg-[#174375] px-4 py-3
+                               font-medium hover:bg-[#255a93]"
                   >
                     Continue playing
                   </button>
@@ -300,7 +318,7 @@ async function makeWorldMove() {
                   role="dialog"
                   aria-modal="true"
                   aria-label="Pawn promotion"
-                  className="w-[90%] rounded-xl bg-neutral-900
+                  className="w-[94%] max-h-[96%] overflow-y-auto rounded-sm bg-[#101d30]
                              p-4 text-center text-white shadow-xl"
                 >
                   <h2 className="mb-4 text-lg font-semibold">
@@ -315,10 +333,10 @@ async function makeWorldMove() {
                           handlePromotion(option.piece)
                         }
                         className="flex flex-col items-center
-                                   rounded-lg bg-neutral-800
-                                   p-2 hover:bg-neutral-700"
+                                   rounded-sm bg-[#174375]
+                                   p-2 hover:bg-[#255a93]"
                       >
-                        <span className="text-4xl">
+                        <span className="text-2xl sm:text-4xl">
                           {option.symbol}
                         </span>
 
@@ -352,13 +370,13 @@ async function makeWorldMove() {
                   role="dialog"
                   aria-modal="true"
                   aria-label="Confirm surrender"
-                  className="w-[90%] rounded-xl border
-                             border-neutral-700 bg-neutral-900
-                             p-6 text-center text-white shadow-xl"
+                  className="w-[94%] max-h-[96%] overflow-y-auto rounded-sm border
+                             border-[#36577e] bg-[#101d30]
+                             p-3 sm:p-5 text-center text-white shadow-xl"
                 >
-                  <div className="mb-4 text-5xl">
-                    🏳️
-                  </div>
+                  <p className="mb-3 text-xs uppercase tracking-widest text-red-300">
+                    [ CONFIRM SURRENDER ]
+                  </p>
 
                   <h2 className="mb-3 text-xl font-bold">
                     Surrender to the World?
@@ -372,7 +390,7 @@ async function makeWorldMove() {
                   <div className="mt-6 space-y-3">
                     <button
                       onClick={() => void surrenderGame()}
-                      className="w-full rounded-lg
+                      className="w-full rounded-sm
                                  bg-red-700 px-4 py-3
                                  font-medium hover:bg-red-600"
                     >
@@ -383,9 +401,9 @@ async function makeWorldMove() {
                       onClick={() =>
                         setShowSurrenderConfirmation(false)
                       }
-                      className="w-full rounded-lg
-                                 bg-neutral-700 px-4 py-3
-                                 font-medium hover:bg-neutral-600"
+                      className="w-full rounded-sm
+                                 bg-[#174375] px-4 py-3
+                                 font-medium hover:bg-[#255a93]"
                     >
                       Keep fighting
                     </button>
@@ -397,31 +415,30 @@ async function makeWorldMove() {
 
           {/* Human player information */}
 
-          <div className="space-y-2">
-            <p className="font-semibold">
-              You
+          <div className="border border-[#294563] bg-[#101d30] p-3 sm:p-4">
+            <p className="text-xs uppercase tracking-wider text-[#8299b5]">
+              Player / White
             </p>
-
-            <CapturedPieces
-              history={history}
-              color="w"
-            />
+            <p className="mt-1 font-bold text-[#d5e5f5]">You</p>
+            <div className="mt-3 border-t border-[#294563] pt-2">
+              <CapturedPieces history={history} color="w" />
+            </div>
           </div>
 
           {/* Surrender result */}
 
           {isSurrendered && (
             <div
-              className="rounded-lg border border-neutral-700
-                         bg-neutral-900 p-4 text-center text-white"
+              className="rounded-sm border border-[#36577e]
+                         bg-[#101d30] p-4 text-center text-white"
             >
-              <div className="mb-2 text-3xl">🌍</div>
+              <div className="mb-2 text-xs uppercase tracking-widest text-[#83bfff]">[ GAME OVER ]</div>
 
               <p className="font-semibold">
                 The World claims another victory.
               </p>
 
-              <p className="mt-1 text-sm text-neutral-400">
+              <p className="mt-1 text-sm text-[#8299b5]">
                 Better luck next time!
               </p>
             </div>
@@ -446,18 +463,18 @@ async function makeWorldMove() {
 
         {/* Sidebar */}
 
-        <div className="w-full min-w-0 space-y-4">
+        <div className="w-full min-w-0 space-y-3">
           <MoveHistory history={history} />
 
           <button
             onClick={() => void restartGame()}
             disabled={isLoading || loadFailed || isThinking || isPopupOpen}
-            className="w-full rounded-lg bg-neutral-800
-                       px-4 py-3 font-medium text-white
-                       hover:bg-neutral-700
+            className="w-full rounded-sm bg-[#174375]
+                       border border-[#4f8dd2] px-4 py-3 font-medium text-white
+                       hover:bg-[#255a93]
                        disabled:opacity-50"
           >
-            New Game
+            [ NEW GAME ]
           </button>
 
           <button
@@ -470,17 +487,18 @@ async function makeWorldMove() {
               isPopupOpen ||
               history.length === 0
             }
-            className="w-full rounded-lg border
+            className="w-full rounded-sm border
                        border-red-700 px-4 py-3
                        font-medium text-red-500
                        hover:bg-red-950 hover:text-red-400
                        disabled:cursor-not-allowed
                        disabled:opacity-40"
           >
-             Surrender
+             [ SURRENDER ]
           </button>
         </div>
       </div>
     </div>
   );
 }
+

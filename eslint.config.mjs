@@ -12,6 +12,14 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Generated tooling and vendored engine code.
+    ".agents/**",
+    ".claude/**",
+    ".cursor/**",
+    ".devin/**",
+    ".windsurf/**",
+    "generated/**",
+    "public/stockfish/**",
   ]),
 ]);
 

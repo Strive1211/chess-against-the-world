@@ -18,7 +18,7 @@ async function LeaderboardContent() {
   const leaderboard = await getLeaderboard();
 
   return (
-    <main className="min-h-screen bg-zinc-950 text-white">
+    <main className="min-h-screen bg-zinc-950 text-[#d5e5f5]">
       <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
 
         <Navbar
@@ -27,7 +27,7 @@ async function LeaderboardContent() {
         />
 
         <header className="mb-8">
-          <h1 className="text-4xl font-bold">
+          <h1 className="text-2xl font-bold uppercase tracking-wide sm:text-4xl">
             Global Leaderboard
           </h1>
 
@@ -36,16 +36,16 @@ async function LeaderboardContent() {
           </p>
         </header>
 
-        <div className="overflow-x-auto rounded-xl
+        <div className="overflow-x-auto rounded-sm
                         border border-zinc-800">
 
-          <table className="w-full text-left">
+          <table className="w-full min-w-[380px] text-left tabular-nums">
 
-            <thead className="bg-zinc-900 text-zinc-400">
+            <thead className="bg-zinc-900 text-xs uppercase tracking-wider text-[#a0b6d0]">
               <tr>
-                <th className="px-5 py-4">Rank</th>
-                <th className="px-5 py-4">Player</th>
-                <th className="px-5 py-4 text-right">
+                <th className="px-3 py-3 sm:px-5 sm:py-4">Rank</th>
+                <th className="px-3 py-3 sm:px-5 sm:py-4">Player</th>
+                <th className="px-3 py-3 sm:px-5 sm:py-4 text-right">
                   Unique Wins
                 </th>
               </tr>
@@ -61,34 +61,28 @@ async function LeaderboardContent() {
                     key={player.username}
                     className={`border-t border-zinc-800 ${
                       isCurrentUser
-                        ? "bg-emerald-950/60"
+                        ? "bg-[#174375]/50"
                         : "hover:bg-zinc-900"
                     }`}
                   >
-                    <td className="px-5 py-4 font-bold">
-                      {player.rank === 1
-                        ? "🥇"
-                        : player.rank === 2
-                        ? "🥈"
-                        : player.rank === 3
-                        ? "🥉"
-                        : `#${player.rank}`}
+                    <td className="px-3 py-3 sm:px-5 sm:py-4 font-bold">
+                      {player.rank.toString().padStart(3, "0")}
                     </td>
 
-                    <td className="px-5 py-4 font-medium">
+                    <td className="px-3 py-3 sm:px-5 sm:py-4 font-medium">
                       {player.username}
 
                       {isCurrentUser && (
                         <span className="ml-2 text-sm
-                                         text-emerald-400">
+                                         text-[#83bfff]">
                           (You)
                         </span>
                       )}
                     </td>
 
-                    <td className="px-5 py-4 text-right
-                                   font-bold text-emerald-400">
-                      {player.uniqueWins}
+                    <td className="px-3 py-3 sm:px-5 sm:py-4 text-right
+                                   font-bold text-[#83bfff]">
+                      {player.uniqueWins.toString().padStart(3, "0")}
                     </td>
                   </tr>
                 );

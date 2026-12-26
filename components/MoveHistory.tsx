@@ -30,18 +30,18 @@ export default function MoveHistory({
   }, [history.length]);
 
   return (
-    <div className="w-full overflow-hidden rounded-xl
-                    border border-neutral-700
-                    bg-neutral-900 text-white">
+    <div className="w-full overflow-hidden rounded-sm
+                    border border-[#294563]
+                    bg-[#101d30] text-white">
 
-      <h2 className="border-b border-neutral-700
-                     px-4 py-3 font-semibold">
-        Move History
+      <h2 className="border-b border-[#294563]
+                     px-4 py-3 text-sm font-semibold uppercase tracking-wider text-[#a8ceff]">
+        Move log
       </h2>
 
       <div className="grid grid-cols-[48px_1fr_1fr]
-                      bg-neutral-800 px-3 py-2
-                      text-sm text-neutral-400">
+                      bg-[#152945] px-3 py-2
+                      text-sm text-[#8299b5]">
         <span>#</span>
         <span>White</span>
         <span>Black</span>
@@ -49,11 +49,11 @@ export default function MoveHistory({
 
       <div
         ref={scrollRef}
-        className="h-[300px] overflow-y-auto"
+        className="h-[300px] lg:h-[420px] overflow-y-auto"
       >
         {rows.length === 0 ? (
           <p className="p-4 text-center text-sm
-                        text-neutral-500">
+                        text-[#8299b5]">
             No moves played yet.
           </p>
         ) : (
@@ -62,9 +62,9 @@ export default function MoveHistory({
               key={row.number}
               className="grid grid-cols-[48px_1fr_1fr]
                          px-3 py-2 text-sm
-                         odd:bg-neutral-800/50"
+                         odd:bg-[#152945]/50"
             >
-              <span className="text-neutral-500">
+              <span className="text-[#8299b5]">
                 {row.number}.
               </span>
 
@@ -75,11 +75,12 @@ export default function MoveHistory({
         )}
       </div>
 
-      <div className="border-t border-neutral-700
+      <div className="border-t border-[#294563]
                       px-4 py-3 text-xs
-                      text-neutral-400">
+                      text-[#8299b5]">
         {history.length} half-moves played
       </div>
     </div>
   );
 }
+

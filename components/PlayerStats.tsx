@@ -18,101 +18,59 @@ export default function PlayerStats({ stats }: Props) {
 
   const breakdown = [
     { label: "Historical-only wins", value: stats.historicalWins },
-    { label: "Engine-assisted World wins", value: stats.engineWins },
+    { label: "Wins with engine fallback", value: stats.engineWins },
     { label: "Repeat wins", value: stats.repeatWins },
     { label: "Abandoned games", value: stats.abandonedGames },
     { label: "Active games", value: stats.activeGames },
   ];
 
   return (
-    <div className="space-y-6">
-      {/* Unique victories */}
-      <section className="rounded-2xl bg-emerald-950 p-6 text-white">
-        <p className="text-sm font-medium uppercase tracking-wider text-emerald-200">
-          Unique victories
+    <div className="grid gap-4 lg:grid-cols-2">
+      <section className="border border-[#4f8dd2] bg-[#10223b] p-5 sm:p-6">
+        <p className="text-xs uppercase tracking-widest text-[#83bfff]">Unique victories</p>
+        <p className="mt-4 break-all text-5xl font-bold tabular-nums text-[#d5e5f5] sm:text-6xl">
+          {stats.uniqueWins.toString().padStart(3, "0")}
         </p>
-
-        <p className="mt-2 text-5xl font-bold">
-          {stats.uniqueWins}
-        </p>
-
-        <p className="mt-2 text-sm text-emerald-200">
-          Every distinct victory counts.
+        <p className="mt-4 border-t border-[#36577e] pt-3 text-sm text-[#a0b6d0]">
+          Distinct verified wins count toward your rank.
         </p>
       </section>
-
-      {/* Summary cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-        {summary.map(({ label, value }) => (
-          <section
-            key={label}
-            className="rounded-xl border border-zinc-700 bg-zinc-900 p-5"
-          >
-            <p className="text-sm text-zinc-400">{label}</p>
-            <p className="mt-2 text-3xl font-semibold">{value}</p>
+      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
+        {summary.map(({label, value}) => (
+          <section key={label} className="flex flex-col justify-center border border-[#294563] bg-[#101d30] p-4">
+            <p className="text-xs uppercase tracking-wider text-[#a0b6d0]">{label}</p>
+            <p className="mt-3 break-all text-2xl font-bold tabular-nums text-[#a8ceff]">{value}</p>
           </section>
         ))}
       </div>
-
-      {/* Game results */}
-      <section className="rounded-xl border border-zinc-700 bg-zinc-900 p-6">
-        <h2 className="mb-4 text-lg font-semibold">
+      <section className="border border-[#294563] bg-[#101d30] p-5 lg:col-span-2">
+        <h2 className="border-b border-dashed border-[#36577e] pb-3 text-sm font-medium uppercase tracking-widest text-[#a8ceff]">
           Game results
         </h2>
-
-        <div className="flex h-4 overflow-hidden rounded-full bg-zinc-700">
-          <div
-            className="bg-emerald-500"
-            style={{ width: `${percentage(stats.totalWins)}%` }}
-          />
-          <div
-            className="bg-red-500"
-            style={{ width: `${percentage(stats.losses)}%` }}
-          />
-          <div
-            className="bg-zinc-400"
-            style={{ width: `${percentage(stats.draws)}%` }}
-          />
+        <div className="mt-5 flex h-4 overflow-hidden border border-[#36577e] bg-[#08111f]"
+             role="img" aria-label={`Wins ${stats.totalWins}, losses ${stats.losses}, draws ${stats.draws}`}>
+          <div className="bg-[#4eaaff]" style={{width: `${percentage(stats.totalWins)}%`}} />
+          <div className="bg-[#e47782]" style={{width: `${percentage(stats.losses)}%`}} />
+          <div className="bg-[#8299b5]" style={{width: `${percentage(stats.draws)}%`}} />
         </div>
-
-        <div className="mt-4 flex flex-wrap justify-between gap-3 text-sm">
-          <span className="text-emerald-400">
-            Wins: {stats.totalWins}
-          </span>
-
-          <span className="text-red-400">
-            Losses: {stats.losses}
-          </span>
-
-          <span className="text-zinc-400">
-            Draws: {stats.draws}
-          </span>
+        <div className="mt-4 grid grid-cols-3 gap-2 text-xs sm:text-sm">
+          <span className="text-[#83bfff]">Wins: {stats.totalWins}</span>
+          <span className="text-[#f4a0a0]">Losses: {stats.losses}</span>
+          <span className="text-[#a0b6d0]">Draws: {stats.draws}</span>
         </div>
-
         {stats.gamesPlayed === 0 && (
-          <p className="mt-4 text-sm text-zinc-400">
-            Complete your first game to see your results.
-          </p>
+          <p className="mt-4 text-sm text-[#a0b6d0]">Complete your first game to see your results.</p>
         )}
       </section>
-
-      {/* Victory breakdown */}
-      <section className="rounded-xl border border-zinc-700 bg-zinc-900 p-6">
-        <h2 className="mb-4 text-lg font-semibold">
-          Victory breakdown
+      <section className="border border-[#294563] bg-[#101d30] p-5 lg:col-span-2">
+        <h2 className="border-b border-dashed border-[#36577e] pb-3 text-sm font-medium uppercase tracking-widest text-[#a8ceff]">
+          Performance breakdown
         </h2>
-
-        <div className="divide-y divide-zinc-700">
+        <div className="divide-y divide-[#294563]">
           {breakdown.map(({ label, value }) => (
-            <div
-              key={label}
-              className="flex items-center justify-between gap-4 py-3"
-            >
-              <span className="text-sm text-zinc-400">
-                {label}
-              </span>
-
-              <span className="font-semibold">{value}</span>
+            <div key={label} className="flex items-center justify-between gap-3 py-3">
+              <span className="text-sm text-[#a0b6d0]">{label}</span>
+              <span className="shrink-0 font-semibold tabular-nums">{value}</span>
             </div>
           ))}
         </div>
@@ -120,3 +78,4 @@ export default function PlayerStats({ stats }: Props) {
     </div>
   );
 }
+

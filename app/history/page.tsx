@@ -38,7 +38,7 @@ async function HistoryContent({
   );
 
   return (
-    <main className="min-h-screen bg-zinc-950 text-white">
+    <main className="min-h-screen bg-zinc-950 text-[#d5e5f5]">
       <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
 
         <Navbar
@@ -47,7 +47,7 @@ async function HistoryContent({
         />
 
         <header className="mb-8">
-          <h1 className="text-4xl font-bold">
+          <h1 className="text-2xl font-bold uppercase tracking-wide sm:text-4xl">
             Game History
           </h1>
 
@@ -61,7 +61,7 @@ async function HistoryContent({
           {history.games.map((game) => (
             <article
               key={game.id}
-              className="rounded-xl border border-zinc-800
+              className="rounded-sm border border-zinc-800
                          bg-zinc-900 p-5"
             >
               <div className="flex flex-wrap items-center
@@ -71,7 +71,7 @@ async function HistoryContent({
                   <h2
                     className={`text-xl font-bold ${
                       game.result === "WIN"
-                        ? "text-emerald-400"
+                        ? "text-[#83bfff]"
                         : game.result === "LOSS"
                         ? "text-red-400"
                         : "text-zinc-400"
@@ -94,8 +94,8 @@ async function HistoryContent({
                 </div>
 
                 {game.isUniqueVictory && (
-                  <span className="rounded-full bg-emerald-950
-                                   px-3 py-1 text-sm text-emerald-400">
+                  <span className="border border-[#4f8dd2] bg-[#10223b]
+                                   px-3 py-1 text-sm text-[#83bfff]">
                     Unique Victory
                   </span>
                 )}
@@ -107,7 +107,7 @@ async function HistoryContent({
 
                 <div>
                   <p className="text-xs text-zinc-500">
-                    Moves played
+                    Half-moves played
                   </p>
                   <p className="font-medium">
                     {game.moveCount}
@@ -137,17 +137,17 @@ async function HistoryContent({
               </div>
               <Link
   href={`/history/${game.id}`}
-  className="mt-5 block rounded-lg bg-zinc-800
+  className="mt-5 block rounded-sm border border-[#36577e] bg-[#174375]
              px-4 py-3 text-center font-medium
-             hover:bg-zinc-700"
+             hover:bg-[#255a93]"
 >
-  Replay Game →
+  [ REPLAY GAME ]
 </Link>
             </article>
           ))}
 
           {history.games.length === 0 && (
-            <div className="rounded-xl border border-zinc-800
+            <div className="rounded-sm border border-zinc-800
                             p-10 text-center text-zinc-400">
               No completed games on this page.
             </div>

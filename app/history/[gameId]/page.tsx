@@ -47,7 +47,7 @@ async function ReplayContent({ params }: PageProps) {
   }
 
   return (
-    <main className="min-h-screen bg-zinc-950 text-white">
+    <main className="min-h-screen bg-zinc-950 text-[#d5e5f5]">
       <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
 
         <Navbar
@@ -64,7 +64,7 @@ async function ReplayContent({ params }: PageProps) {
 
         <header className="my-8 text-center">
 
-          <h1 className="text-3xl font-bold">
+          <h1 className="text-2xl font-bold uppercase tracking-wide sm:text-3xl">
             Game Replay
           </h1>
 

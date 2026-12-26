@@ -66,12 +66,12 @@ export default function CapturedPieces({
 
   return (
     <div className="flex min-h-[36px] items-center
-                    gap-2 rounded-lg bg-neutral-900
-                    px-3 py-1 text-white">
+                    gap-2 bg-[#101d30]
+                    px-0 py-1 text-white">
 
       <div className="flex flex-wrap items-center">
         {captured.length === 0 ? (
-          <span className="text-xs text-neutral-500">
+          <span className="text-xs text-[#8299b5]">
             No captures yet
           </span>
         ) : (
@@ -88,10 +88,11 @@ export default function CapturedPieces({
 
       {advantage > 0 && (
         <span className="text-sm font-medium
-                         text-neutral-400">
+                         text-[#a8ceff]">
           +{advantage}
         </span>
       )}
     </div>
   );
 }
+

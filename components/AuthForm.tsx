@@ -104,20 +104,20 @@ export default function AuthForm() {
   }
 
   const inputStyle =
-    "w-full rounded-lg border border-slate-700 " +
-    "bg-slate-950 px-4 py-3 text-white " +
-    "placeholder:text-slate-500 outline-none " +
-    "focus:border-amber-400 focus:ring-1 focus:ring-amber-400";
+    "w-full rounded-sm border border-[#36577e] " +
+    "bg-[#08111f] px-4 py-3 text-white " +
+    "placeholder:text-[#8299b5] outline-none " +
+    "focus:border-[#4eaaff] focus:ring-1 focus:ring-[#4eaaff]";
 
   return (
-    <div className="w-full max-w-md rounded-2xl border
-      border-slate-700 bg-slate-900 p-8 shadow-xl">
+    <div className="w-full max-w-md rounded-sm border
+      border-[#36577e] bg-[#101d30] p-5 sm:p-8 shadow-xl">
 
-      <h2 className="text-2xl font-bold text-white">
+      <h2 className="text-xl font-bold uppercase tracking-wide text-[#d5e5f5] sm:text-2xl">
         {isRegistering ? "Create your account" : "Welcome back"}
       </h2>
 
-      <p className="mt-2 text-sm text-slate-400">
+      <p className="mt-2 text-sm text-[#a0b6d0]">
         {isRegistering
           ? "Join the challenge and take on the World."
           : "Log in to continue your challenge."}
@@ -127,7 +127,7 @@ export default function AuthForm() {
 
         <div>
           <label htmlFor="username"
-            className="mb-1 block text-sm text-slate-300">
+            className="mb-1 block text-sm text-[#c4d9f4]">
             Username
           </label>
 
@@ -150,7 +150,7 @@ export default function AuthForm() {
         {isRegistering && (
           <div>
             <label htmlFor="email"
-              className="mb-1 block text-sm text-slate-300">
+              className="mb-1 block text-sm text-[#c4d9f4]">
               Email address
             </label>
 
@@ -171,7 +171,7 @@ export default function AuthForm() {
 
         <div>
           <label htmlFor="password"
-            className="mb-1 block text-sm text-slate-300">
+            className="mb-1 block text-sm text-[#c4d9f4]">
             Password
           </label>
 
@@ -203,7 +203,7 @@ export default function AuthForm() {
               onClick={() => setShowPassword(!showPassword)}
               aria-pressed={showPassword}
               className="absolute right-4 top-1/2
-                -translate-y-1/2 text-sm text-slate-400
+                -translate-y-1/2 text-sm text-[#a0b6d0]
                 hover:text-white"
             >
               {showPassword ? "Hide" : "Show"}
@@ -214,7 +214,7 @@ export default function AuthForm() {
         {isRegistering && (
           <div>
             <label htmlFor="confirmPassword"
-              className="mb-1 block text-sm text-slate-300">
+              className="mb-1 block text-sm text-[#c4d9f4]">
               Confirm password
             </label>
 
@@ -236,7 +236,7 @@ export default function AuthForm() {
         )}
 
         {error && (
-          <p role="alert" className="rounded-lg border
+          <p role="alert" className="rounded-sm border
             border-red-900 bg-red-950/50 p-3
             text-sm text-red-300">
             {error}
@@ -246,9 +246,9 @@ export default function AuthForm() {
         <button
           type="submit"
           disabled={isLoading}
-          className="w-full rounded-lg bg-amber-400
-            px-4 py-3 font-semibold text-slate-950
-            transition hover:bg-amber-300
+          className="w-full rounded-sm border border-[#4f8dd2] bg-[#174375]
+            px-4 py-3 font-semibold text-white
+            transition hover:bg-[#255a93]
             disabled:cursor-not-allowed disabled:opacity-50"
         >
           {isLoading
@@ -259,7 +259,7 @@ export default function AuthForm() {
         </button>
       </form>
 
-      <p className="mt-6 text-center text-sm text-slate-400">
+      <p className="mt-6 text-center text-sm text-[#a0b6d0]">
         {isRegistering
           ? "Already have an account? "
           : "Don't have an account? "}
@@ -268,8 +268,8 @@ export default function AuthForm() {
           type="button"
           onClick={switchMode}
           disabled={isLoading}
-          className="font-medium text-amber-400
-            hover:text-amber-300"
+          className="font-medium text-[#83bfff]
+            hover:text-[#d5e5f5]"
         >
           {isRegistering ? "Log in" : "Register"}
         </button>
